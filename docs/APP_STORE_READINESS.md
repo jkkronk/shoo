@@ -30,7 +30,7 @@ Decisions taken (all in code now; only the bundle ID is irreversible, and only o
 - [ ] **Optional:** an email address on the support page. GitHub Issues already counts as contact information for the Support URL; only "trader" status in the EU form needs a published email
 - [x] **App Store Connect:** register the App ID (`io.github.jkkronk.shoo`, capabilities: none) under Certificates, Identifiers & Profiles, then create the app record (platform macOS, name, primary language English, SKU e.g. `shoo-mac`)
 - [x] **Store text:** subtitle, description, keywords, promotional text, "what's new", privacy URL, support URL, marketing URL (<https://jkkronk.github.io/shoo/>). Draft in [Appendix D](#appendix-d-store-listing-draft)
-- [x] **Screenshots:** 3–5 at 2560×1600 (16:10). `art/readme-hero.png` is 1800×1080 and doesn't qualify. Suggested: onboarding privacy page, the menu popover, Settings, the reminder overlay with the blue hand (not a photo of someone else)
+- [x] **Screenshots:** 3–5 at 2560×1600 (16:10). Suggested: onboarding privacy page, the menu popover, Settings, the reminder overlay with the blue hand (not a photo of someone else)
 - [x] **Forms:** App Privacy ("Data Not Collected"), age rating questionnaire (expect 4+), EU Digital Services Act trader status, content rights, export compliance (already answered by `ITSAppUsesNonExemptEncryption = false`)
 - [x] **First upload:** `make archive` (checks signing, category and entitlements), then `make release` or Xcode → Organizer → Distribute App
 - [x] **TestFlight:** install the processed build on a clean macOS user account and run [Appendix B](#appendix-b-pre-submission-checks)
@@ -168,9 +168,9 @@ A related gotcha: `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption` at [`project.yml
 
 These are required before you can submit. Section [App Store Connect checklist](#app-store-connect-checklist) has suggested values.
 
-- **Privacy policy URL.** Required for every app, even one that collects nothing ([Apple](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy)). Guideline 5.1.1(i) also wants it easy to reach from inside the app. `docs/PRIVACY.md` exists but isn't hosted anywhere; GitHub Pages on this public repo is enough. See [P1-7](#p1-7-make-the-privacy-policy-complete-and-host-it) for what the policy is missing.
+- **Privacy policy URL.** Required for every app, even one that collects nothing ([Apple](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy)). Guideline 5.1.1(i) also wants it easy to reach from inside the app. The policy is hosted on GitHub Pages from [`site/privacy.html`](../site/privacy.html). See [P1-7](#p1-7-make-the-privacy-policy-complete-and-host-it) for what the policy is missing.
 - **Support URL.** Required, and it must lead to real contact information ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information)). A small page with an email address, or the GitHub Issues page, works.
-- **Screenshots.** Mac apps need 1–10 screenshots in 16:10: 1280×800, 1440×900, 2560×1600 or 2880×1800 ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)). [`art/readme-hero.png`](../art/readme-hero.png) is a 1800×1080 illustration (5:3, not 16:10) that shows the hand symbol where the real app shows a camera photo.
+- **Screenshots.** Mac apps need 1–10 screenshots in 16:10: 1280×800, 1440×900, 2560×1600 or 2880×1800 ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)).
 - **Age rating.** The questionnaire was reworked in July 2025: new 13+/16+/18+ tiers, plus required questions that include medical and wellness topics ([Apple](https://developer.apple.com/news/?id=ks775ehf)). Social-media questions became required in September 2026 ([Apple](https://developer.apple.com/news/?id=tlur8uvi)). Answering yes on health or wellness topics can move Shoo from 4+ to 9+.
 - **EU trader status.** Under the Digital Services Act you must declare "trader" or "not a trader", or the app isn't offered in the EU ([Apple](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements)). "Not a trader" is allowed for non-commercial developers. Traders must publish a verified address, phone number and email on the EU product page.
 - **Regulated medical device declaration**, if you pick Health & Fitness as the category. See [P1-9](#p1-9-keep-the-marketing-claims-accurate-and-non-medical).
@@ -235,7 +235,7 @@ Also check that the first click works on a borderless, non-activating panel. It 
 
 ### P1-7 Make the privacy policy complete and host it
 
-**Where:** [`docs/PRIVACY.md:16`](PRIVACY.md) and [`PrivacyPolicyView.swift:69-70`](../Shoo/Views/PrivacyPolicyView.swift#L69-L70) say the only data kept is "sensitivity, cooldown, launch-at-login".
+**Where:** `docs/PRIVACY.md` (since replaced by [`site/privacy.html`](../site/privacy.html)) and [`PrivacyPolicyView.swift:69-70`](../Shoo/Views/PrivacyPolicyView.swift#L69-L70) say the only data kept is "sensitivity, cooldown, launch-at-login".
 
 **What's actually stored**, all in `UserDefaults`:
 - about 18 settings;

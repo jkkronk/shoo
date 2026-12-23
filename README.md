@@ -32,7 +32,7 @@ Camera (AVCaptureSession)
 
 The menu-bar UI lets you enable/disable watching, tune sensitivity and cooldown, and launch at login.
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/PRIVACY.md`](docs/PRIVACY.md) for details.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details.
 
 ## Requirements
 
@@ -100,7 +100,7 @@ Shoo/            App, Camera, Detection, Alerting, Views, Models, Support
 ShooTests/       Unit tests for the pure detection logic
 project.yml      XcodeGen spec (source of truth for the Xcode project)
 scripts/         bootstrap / tooling
-docs/            Architecture & privacy notes
+docs/            Architecture, App Store & marketing notes
 art/             App icon master & README artwork
 site/            Static marketing site, privacy policy & support page (GitHub Pages)
 ```
@@ -122,7 +122,7 @@ Open issues and improvements are tracked in [`docs/AUDIT.md`](docs/AUDIT.md).
 - **No guest book.** No account, no email, no analytics. Your settings and a daily count stay in the app's own folder.
 - **Do look closely.** The source is all here, with no third-party code in it.
 
-Shoo is camera-only and offline by design. It never records, stores, or transmits imagery. See the hosted [privacy policy](https://jkkronk.github.io/shoo/privacy.html) or [`docs/PRIVACY.md`](docs/PRIVACY.md).
+Shoo is camera-only and offline by design. It never records, stores, or transmits imagery. See the [privacy policy](https://jkkronk.github.io/shoo/privacy.html).
 
 ## License
 

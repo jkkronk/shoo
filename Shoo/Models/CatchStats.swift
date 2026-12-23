@@ -2,7 +2,7 @@ import Foundation
 
 /// A tiny, local-only tally of how many reminders fired per day, for a future stats view.
 ///
-/// Counts only — no timestamps-of-day, no images — consistent with `docs/PRIVACY.md`.
+/// Counts only — no timestamps-of-day, no images — consistent with the privacy policy (`site/privacy.html`).
 /// Keyed by `"yyyy-MM-dd"` in the user-local calendar at record time.
 struct CatchStats: Codable, Equatable {
     /// `"yyyy-MM-dd"` (user-local calendar) → number of fired alerts that day.

@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The privacy policy, bundled in-app and shown as a sheet from Settings → About.
 ///
-/// The canonical copy lives in `docs/PRIVACY.md` (also used for App Store disclosures);
-/// keep this text in sync with it.
+/// A short version of the hosted policy in `site/privacy.html`, which is the canonical copy;
+/// keep the two in step.
 struct PrivacyPolicyView: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -52,7 +52,7 @@ struct PrivacyPolicyView: View {
         let paragraphs: [String]
     }
 
-    /// Mirrors `docs/PRIVACY.md`. Plain prose (no markdown bullets) so it renders cleanly here.
+    /// Condensed from `site/privacy.html`. Plain prose (no markdown bullets) so it renders cleanly here.
     private static let sections: [Section] = [
         Section(heading: title, paragraphs: [
             "Last updated: 7 October 2026.",

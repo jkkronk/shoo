@@ -7,6 +7,8 @@ import XCTest
 /// without a camera or Vision: it returns canned observations regardless of the buffer.
 final class MockFrameAnalyzer: FrameAnalyzing {
     var observation: FrameObservation
+    /// Runs inside each `analyze` call, e.g. to simulate slow analysis.
+    var onAnalyze: (() -> Void)?
     private(set) var analyzeCount = 0
 
     init(observation: FrameObservation) {
@@ -16,118 +18,137 @@ final class MockFrameAnalyzer: FrameAnalyzing {
     func analyze(_ pixelBuffer: CVPixelBuffer,
                  orientation: CGImagePropertyOrientation) -> FrameObservation {
         analyzeCount += 1
+        onAnalyze?()
         return observation
     }
 }
 
-/// Coordinator-level tests: the pipeline wires analyzer→scorer→gesture and emits a
-/// ``DetectionResult`` per processed frame, with config swaps taking effect.
+/// Coordinator-level tests: frames go in, a ``DetectionResult`` comes out per analyzed frame,
+/// config swaps take effect, and Vision isn't run more often than it's useful.
 final class HandFaceDetectorTests: XCTestCase {
     private let buffer = MockFrameSource.makePixelBuffer()
+    private var time: TimeInterval = 1000
 
-    /// An observation with a fingertip planted in the mouth box.
-    private func mouthContactObservation() -> FrameObservation {
-        let face = SyntheticFixture.face
-        let hand = HandLandmarks(
-            fingertips: [HandPoint(location: SyntheticFixture.mouthCenter, confidence: 0.95, weight: 1.0)])
-        return FrameObservation(face: face, hands: [hand])
+    private let mouthContact = FrameObservation(
+        face: SyntheticFixture.face, hands: [SyntheticFixture.pointingHand(0.5, 0.3)])
+
+    /// Feed `count` frames at 12 fps, one at a time, and return the verdict for the last one
+    /// (nil if it was skipped).
+    @discardableResult
+    private func feed(_ detector: HandFaceDetector, frames count: Int) -> DetectionResult? {
+        var last: DetectionResult?
+        for _ in 0..<count {
+            time += 1.0 / 12
+            last = nil
+            detector.process(buffer, orientation: .up, timestamp: time) { last = $0 }
+            detector.waitUntilIdle()
+        }
+        return last
     }
 
     func testSustainedMouthContactEmitsContact() {
-        let analyzer = MockFrameAnalyzer(observation: mouthContactObservation())
-        // The mock ignores the buffer; frames arrive pre-downscaled in production.
-        let detector = HandFaceDetector(
-            analyzer: analyzer,
-            config: DetectorConfig.from(sensitivity: 0.5))
-
-        var last: DetectionResult = .none
-        // Feed enough frames to clear smoothing + sustain. Serialize via the detector queue.
-        for _ in 0..<10 {
-            let exp = expectation(description: "frame")
-            detector.process(buffer, orientation: .up) { result in
-                last = result
-                exp.fulfill()
-            }
-            wait(for: [exp], timeout: 2.0)
-        }
-        XCTAssertTrue(last.isContact)
-        XCTAssertEqual(last.region, .mouth)
+        let detector = HandFaceDetector(analyzer: MockFrameAnalyzer(observation: mouthContact))
+        XCTAssertEqual(feed(detector, frames: 3), DetectionResult.none)
+        XCTAssertEqual(feed(detector, frames: 12)?.region, .mouth)
     }
 
     func testDisabledMouthGestureSuppressesContact() {
         // Same mouth-contact frames, but the user only watches nose-picking → mouth is gated.
-        let analyzer = MockFrameAnalyzer(observation: mouthContactObservation())
-        let config = DetectorConfig.from(sensitivity: 0.5).applying(gestures: [.nosePicking])
-        let detector = HandFaceDetector(analyzer: analyzer, config: config)
+        let detector = HandFaceDetector(
+            analyzer: MockFrameAnalyzer(observation: mouthContact),
+            config: DetectorConfig.default.applying(gestures: [.nosePicking]))
+        XCTAssertEqual(feed(detector, frames: 24), DetectionResult.none)
+    }
 
-        var last: DetectionResult = .mouthContact(confidence: 1.0)
-        for _ in 0..<12 {
-            let exp = expectation(description: "frame")
-            detector.process(buffer, orientation: .up) { last = $0; exp.fulfill() }
-            wait(for: [exp], timeout: 2.0)
-        }
-        XCTAssertEqual(last, .none, "mouth contact must not fire when the gesture is disabled")
+    func testConfigChangeTakesEffect() {
+        let detector = HandFaceDetector(
+            analyzer: MockFrameAnalyzer(observation: mouthContact),
+            config: DetectorConfig.default.applying(gestures: [.nosePicking]))
+        feed(detector, frames: 12)
+        detector.updateConfig(.default)
+        XCTAssertEqual(feed(detector, frames: 12)?.region, .mouth)
     }
 
     func testSecondHandAloneDrivesContact() {
         // Vision reports up to two hands; fingertips are pooled across all of them, so a
         // contact from the second hand must register even when the first hand is far away.
-        let awayHand = HandLandmarks(
-            fingertips: [HandPoint(location: CGPoint(x: 0.1, y: 0.1), confidence: 0.95, weight: 1.0)])
-        let mouthHand = HandLandmarks(
-            fingertips: [HandPoint(location: SyntheticFixture.mouthCenter, confidence: 0.95, weight: 1.0)])
-        let analyzer = MockFrameAnalyzer(
-            observation: FrameObservation(face: SyntheticFixture.face, hands: [awayHand, mouthHand]))
-        let detector = HandFaceDetector(
-            analyzer: analyzer,
-            config: DetectorConfig.from(sensitivity: 0.5))
-
-        var last: DetectionResult = .none
-        for _ in 0..<10 {
-            let exp = expectation(description: "frame")
-            detector.process(buffer, orientation: .up) { last = $0; exp.fulfill() }
-            wait(for: [exp], timeout: 2.0)
-        }
-        XCTAssertTrue(last.isContact)
-        XCTAssertEqual(last.region, .mouth)
+        let analyzer = MockFrameAnalyzer(observation: FrameObservation(
+            face: SyntheticFixture.face,
+            hands: [SyntheticFixture.pointingHand(-0.8, -0.5), SyntheticFixture.pointingHand(0.5, 0.3)]))
+        XCTAssertEqual(feed(HandFaceDetector(analyzer: analyzer), frames: 15)?.region, .mouth)
     }
 
     func testNoFaceEmitsNone() {
-        let analyzer = MockFrameAnalyzer(observation: FrameObservation(face: nil, hands: []))
-        let detector = HandFaceDetector(analyzer: analyzer)
-
-        var last: DetectionResult = .mouthContact(confidence: 1.0)
-        for _ in 0..<5 {
-            let exp = expectation(description: "frame")
-            detector.process(buffer, orientation: .up) { result in
-                last = result
-                exp.fulfill()
-            }
-            wait(for: [exp], timeout: 2.0)
-        }
-        XCTAssertEqual(last, .none)
+        let analyzer = MockFrameAnalyzer(observation: FrameObservation(hands: mouthContact.hands))
+        XCTAssertEqual(feed(HandFaceDetector(analyzer: analyzer), frames: 24), DetectionResult.none)
     }
 
-    func testResetClearsTemporalState() {
-        let analyzer = MockFrameAnalyzer(observation: mouthContactObservation())
+    /// The hand at the mouth can hide so much of the face that Vision loses it.
+    func testLastKnownFaceIsUsedBrieflyThenDropped() {
+        let analyzer = MockFrameAnalyzer(observation: mouthContact)
         let detector = HandFaceDetector(analyzer: analyzer)
+        feed(detector, frames: 2)
+        analyzer.observation.face = nil
+        XCTAssertEqual(feed(detector, frames: 12)?.region, .mouth)
+        XCTAssertEqual(feed(detector, frames: 24), DetectionResult.none)
+    }
 
-        for _ in 0..<10 {
-            let exp = expectation(description: "frame")
-            detector.process(buffer, orientation: .up) { _ in exp.fulfill() }
-            wait(for: [exp], timeout: 2.0)
-        }
+    func testResetForgetsTheGestureAndTheFace() {
+        let analyzer = MockFrameAnalyzer(observation: mouthContact)
+        let detector = HandFaceDetector(analyzer: analyzer)
+        XCTAssertEqual(feed(detector, frames: 15)?.region, .mouth)
         detector.reset()
-        // After reset, switch the analyzer to "no hands" and confirm we read .none quickly.
-        analyzer.observation = FrameObservation(face: SyntheticFixture.face, hands: [])
-        var last: DetectionResult = .mouthContact(confidence: 1.0)
-        for _ in 0..<6 {
-            let exp = expectation(description: "frame")
-            detector.process(buffer, orientation: .up) { result in
-                last = result; exp.fulfill()
-            }
-            wait(for: [exp], timeout: 2.0)
+        XCTAssertEqual(feed(detector, frames: 1), DetectionResult.none)
+        detector.reset()
+        analyzer.observation.face = nil
+        XCTAssertEqual(feed(detector, frames: 15), DetectionResult.none)
+    }
+
+    // MARK: - Pacing
+
+    func testAnalyzesFewerFramesWhileNoHandIsAround() {
+        let analyzer = MockFrameAnalyzer(observation: FrameObservation())
+        feed(HandFaceDetector(analyzer: analyzer), frames: 120)  // 10 s
+        XCTAssertEqual(analyzer.analyzeCount, 50, accuracy: 2)
+    }
+
+    func testAnalyzesEveryFrameWhileAHandIsAroundAndShortlyAfter() {
+        let analyzer = MockFrameAnalyzer(observation: mouthContact)
+        let detector = HandFaceDetector(analyzer: analyzer)
+        feed(detector, frames: 24)
+        XCTAssertEqual(analyzer.analyzeCount, 24)
+        // Vision loses the hand: keep looking at full rate for a while.
+        analyzer.observation = FrameObservation()
+        feed(detector, frames: 20)
+        XCTAssertEqual(analyzer.analyzeCount, 44)
+        // It's really gone: slow down again.
+        feed(detector, frames: 124)
+        XCTAssertLessThan(analyzer.analyzeCount, 44 + 60)
+    }
+
+    /// A Mac too slow to analyze every frame must work on the newest one, not on a growing
+    /// backlog of old ones.
+    func testFramesArrivingDuringAnalysisReplaceEachOther() {
+        let analyzer = MockFrameAnalyzer(observation: mouthContact)
+        let detector = HandFaceDetector(analyzer: analyzer)
+        let started = expectation(description: "first frame is being analyzed")
+        let finish = DispatchSemaphore(value: 0)
+        analyzer.onAnalyze = { [weak analyzer] in
+            guard analyzer?.analyzeCount == 1 else { return }
+            started.fulfill()
+            finish.wait()
         }
-        XCTAssertEqual(last, .none)
+        var completed: [Int] = []
+        detector.process(buffer, orientation: .up, timestamp: 0) { _ in completed.append(0) }
+        wait(for: [started], timeout: 5)
+        for frame in 1...10 {
+            detector.process(buffer, orientation: .up, timestamp: Double(frame) / 12) { _ in
+                completed.append(frame)
+            }
+        }
+        finish.signal()
+        detector.waitUntilIdle()
+        XCTAssertEqual(completed, [0, 10])
+        XCTAssertEqual(analyzer.analyzeCount, 2)
     }
 }

@@ -35,7 +35,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Shoo uses the camera to detect when your hands touch your face. Video is processed on-device and never leaves your Mac.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>© 2026 Jonatan Kronander. All rights reserved.</string>
+	<string>© 2026 Milly Lab. All rights reserved.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

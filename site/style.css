@@ -300,7 +300,7 @@ h1 { font-size: clamp(34px, 4.7vw, 124px); line-height: 0.98; letter-spacing: -0
 
 /* ---------- Gallery ---------- */
 
-.gallery, .how, .rules, .visit, .lines { padding: clamp(72px, 9vw, 160px) var(--gutter); }
+.gallery, .how, .rules, .lines { padding: clamp(72px, 9vw, 160px) var(--gutter); }
 .gallery {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -411,39 +411,13 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .scrawl { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
 .pen { fill: none; stroke: var(--red); stroke-width: 9; stroke-linecap: round; }
 .smile { fill: none; stroke: var(--white); stroke-width: 10; stroke-linecap: round; }
-.slip { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px clamp(24px, 5vw, 90px); align-items: center; margin-top: clamp(64px, 7vw, 120px); }
-.slip h3 { font-size: clamp(26px, 2.8vw, 46px); line-height: 1.02; margin-bottom: 18px; }
-.slip p + p { margin-top: 0.9em; }
-.slip figure { background: var(--white); padding: clamp(18px, 2.6vw, 42px); rotate: 1.4deg; }
-.slip figcaption { margin-top: 18px; font-size: 16px; }
-pre { margin: 0; overflow-x: auto; font: 400 clamp(13px, 1.3vw, 21px)/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--smoke); }
-pre b { color: var(--ink); background: var(--pink); font-weight: 700; padding: 0.1em 0.2em; margin: 0 -0.2em; }
 
 @media (max-width: 900px) {
   .signs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .slip { grid-template-columns: minmax(0, 1fr); }
-  .slip figure { rotate: none; }
 }
 @media (max-width: 440px) {
   .signs { gap: 32px 18px; }
   .signs p { font-size: 16px; }
-  .slip pre { font-size: 11.5px; }
-}
-
-/* ---------- Visit ---------- */
-
-.visit { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 32px clamp(24px, 4vw, 70px); align-items: start; }
-.visit h2 { position: sticky; top: 32px; }
-.visit dl > div { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); gap: 4px 28px; padding: 20px 0; border-top: 3px solid var(--ink); }
-.visit dl > div:last-child { border-bottom: 3px solid var(--ink); }
-.visit dt { font: 400 clamp(20px, 1.9vw, 30px)/1.1 var(--display); }
-.visit dd { max-width: 32em; }
-@media (max-width: 860px) {
-  .visit { grid-template-columns: minmax(0, 1fr); }
-  .visit h2 { position: static; }
-}
-@media (max-width: 520px) {
-  .visit dl > div { grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
 }
 
 /* ---------- Keyboard ---------- */
@@ -520,7 +494,8 @@ pre b { color: var(--ink); background: var(--pink); font-weight: 700; padding: 0
 .prose .toc ol { columns: 2; column-gap: 32px; margin-top: 10px; }
 .prose .toc li { break-inside: avoid; margin: 0 0 0.35em; }
 .prose code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--blush); padding: 0.12em 0.35em; overflow-wrap: anywhere; }
-.prose pre { background: var(--ink); padding: 16px 18px; font-size: 15px; }
+pre { margin: 0; overflow-x: auto; }
+.prose pre { background: var(--ink); padding: 16px 18px; font: 400 15px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .prose pre code { background: none; color: var(--white); padding: 0; overflow-wrap: normal; }
 .prose .scroll, .prose table { width: 100%; }
 .prose table { border-collapse: collapse; font-size: 0.94em; line-height: 1.4; }

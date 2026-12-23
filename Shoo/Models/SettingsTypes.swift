@@ -6,7 +6,7 @@ import Foundation
 /// Alert channels are modeled as independent toggles
 /// (`overlayEnabled`/`soundEnabled`/`notificationEnabled`) on ``AppSettings``.
 
-/// Which gesture types Shoo flags. Owned (semantically) by plan 01; stored/rendered here.
+/// Which gesture types Shoo flags. ``DetectorConfig/applying(gestures:)`` maps them to face regions.
 struct GestureMask: OptionSet {
     let rawValue: Int
 

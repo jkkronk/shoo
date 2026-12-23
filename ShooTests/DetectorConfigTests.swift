@@ -2,7 +2,7 @@ import XCTest
 @testable import Shoo
 
 /// Verifies the sensitivity→config mapping: monotonicity, end-stops, and the hysteresis
-/// invariant. This is the contract plan 04's slider drives.
+/// invariant. This is the contract behind the Sensitivity slider in Settings.
 final class DetectorConfigTests: XCTestCase {
     private let samples = [0.0, 0.25, 0.5, 0.75, 1.0]
 

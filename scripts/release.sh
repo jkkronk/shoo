@@ -66,7 +66,7 @@ rm -rf "$EXPANDED"
 pkgutil --expand-full "$PKG" "$EXPANDED"
 PKG_APP="$(find "$EXPANDED" -name 'Shoo.app' -maxdepth 4 -type d | head -1)"
 echo
-echo "== Pre-submission checks (docs/APP_STORE_READINESS.md, Appendix B) =="
+echo "== Pre-submission checks (see docs/RELEASING.md) =="
 echo "-- entitlements (expect only app-sandbox + device.camera):"
 codesign -d --entitlements - "$PKG_APP" 2>/dev/null | grep -E 'com\.apple\.security' || true
 echo "-- app signing authority (expect Apple Distribution / 3rd Party Mac Developer Application):"

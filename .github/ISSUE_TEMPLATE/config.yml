@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help with using Shoo
+    url: https://jkkronk.github.io/shoo/support.html
+    about: Installing, permissions, false alarms and missed ones. Start here.

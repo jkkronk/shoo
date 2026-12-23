@@ -15,7 +15,7 @@ import Foundation
 ///
 /// `.mouthContact` means nail-biting (fingertip at the mouth); `.noseContact` means
 /// nose-poking. The associated `confidence` is the smoothed region score (0…1) at the
-/// moment the gesture was declared, so plan 03 can tailor message/intensity.
+/// moment the gesture was declared.
 enum DetectionResult: Equatable {
     case none
     case mouthContact(confidence: Double)

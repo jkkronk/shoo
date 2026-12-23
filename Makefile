@@ -1,4 +1,4 @@
-# Makefile — local mirror of CI. See plans/06-testing-ci.md.
+# Common development and release tasks. Run `make help` for the list.
 PROJECT := Shoo.xcodeproj
 SCHEME  := Shoo
 DEST    := platform=macOS

@@ -43,7 +43,7 @@ final class AlertManager {
     private(set) var state: AlertState = .idle
 
     /// Invoked on the main actor each time a reminder actually fires, so ``AppState`` can
-    /// refresh its "reminders today" counter (plan 04's menu stats). Optional.
+    /// refresh its "reminders today" counter in the menu. Optional.
     var onFire: (() -> Void)?
 
     private let presenter: AlertPresenting

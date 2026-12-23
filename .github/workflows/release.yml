@@ -1,14 +1,14 @@
-name: Release
+name: Release archive
 
-# Manual-only until plan 05 wires real signing + App Store upload. Until then this produces
-# an unsigned archive that can't be submitted, so we don't want a version tag to auto-fire a
-# dead-end "release". Re-enable `push: tags: ['v*.*.*']` once signing secrets are in place.
+# Run by hand to check that a Release build archives on a clean machine. The result is unsigned
+# and can't be submitted: App Store builds are signed and uploaded with scripts/release.sh
+# (see docs/RELEASING.md).
 on:
   workflow_dispatch:
 
 jobs:
   archive:
-    name: Archive (unsigned until plan 05)
+    name: Archive (unsigned)
     # Same runner and Xcode as ci.yml.
     runs-on: macos-26
     steps:
@@ -25,9 +25,6 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      # Plan 05 fills in signing (App Store Connect API key / match) and swaps
-      # this for `bundle exec fastlane release`. Until then we only produce an
-      # unsigned archive to prove the path end-to-end.
       - name: Build unsigned archive
         run: |
           set -o pipefail

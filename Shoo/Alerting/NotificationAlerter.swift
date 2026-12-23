@@ -21,7 +21,7 @@ final class NotificationAlerter {
 
     /// Request authorization if it hasn't been granted yet.
     ///
-    /// Returns whether notifications are authorized afterward, so the caller (plan 04's
+    /// Returns whether notifications are authorized afterward, so the caller (the
     /// Settings UI) can flip `notificationEnabled` back off on denial.
     @discardableResult
     func requestAuthorizationIfNeeded() async -> Bool {

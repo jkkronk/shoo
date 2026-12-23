@@ -37,7 +37,7 @@ final class AppState: ObservableObject {
     @Published private(set) var triggersToday: Int = 0
 
     /// When the user overrides the active-hours schedule from the menu ("Watch anyway"),
-    /// scheduling is ignored until the next launch. Pure menu affordance.
+    /// scheduling is ignored until the next schedule boundary. Pure menu affordance.
     @Published private(set) var scheduleOverride: Bool = false
 
     let settings: AppSettings
@@ -220,7 +220,7 @@ final class AppState: ObservableObject {
         snoozeTimer?.invalidate()
     }
 
-    // MARK: - Alert controls (consumed by plan 04's menu)
+    // MARK: - Alert controls
 
     /// Quiet reminders for `minutes` (overlay/sound/notification suppressed).
     func snoozeAlerts(minutes: Int) { alerts.snooze(minutes: minutes) }
@@ -241,7 +241,7 @@ final class AppState: ObservableObject {
     /// When the current snooze expires, if any.
     var snoozedUntil: Date? { alerts.snoozedUntil }
 
-    /// Request notification authorization for the banner mode (plan 04 Settings).
+    /// Request notification authorization for the banner mode (called from Settings).
     func requestNotificationAuthorization() async -> Bool {
         await presenter.requestNotificationAuthorization()
     }
@@ -301,7 +301,7 @@ final class AppState: ObservableObject {
         return false
     }
 
-    // MARK: - Plan 04: camera-status refresh & request
+    // MARK: - Camera-status refresh & request
 
     /// Re-read the (non-prompting) camera authorization status into `cameraStatus`.
     /// Call on menu/app activation so a change made in System Settings is reflected, fixing
@@ -322,7 +322,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Plan 04: watch-level snooze
+    // MARK: - Watch-level snooze
 
     /// Snooze *watching* for `minutes` (also quiets reminders). Surfaced in the menu as a
     /// "snoozed" state with auto-resume; distinct from a session pause.
@@ -381,11 +381,11 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Plan 04: scheduling
+    // MARK: - Scheduling
 
     /// Whether watching is permitted by the active-hours schedule right now.
-    /// Advisory — actually gating the camera session on boundaries is plan 02's concern;
-    /// this drives the menu's `.outsideSchedule` state and "Watch anyway" override.
+    /// Advisory: it doesn't stop the camera session. It drives the menu's `.outsideSchedule`
+    /// state and "Watch anyway" override.
     var isWithinActiveHours: Bool {
         scheduleOverride || settings.activeSchedule.isActive(at: now())
     }
@@ -461,7 +461,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Plan 04: effective watch state (drives the menu)
+    // MARK: - Effective watch state (drives the menu)
 
     /// A single, menu-friendly summary computed from camera status, watch intent, snooze, and
     /// the active-hours schedule.
@@ -507,14 +507,14 @@ final class AppState: ObservableObject {
         return isWatching ? .watching : .paused
     }
 
-    // MARK: - Plan 04: daily stats
+    // MARK: - Daily stats
 
     /// Refresh `triggersToday` from the catch-stats store (called on each fire and on appear).
     func refreshTriggersToday() {
         triggersToday = stats.count(on: now())
     }
 
-    // MARK: - Plan 04: launch-at-login sync
+    // MARK: - Launch-at-login sync
 
     /// Authoritatively re-read the login-item state from `SMAppService` and mirror it into
     /// settings, so a user toggling the item in System Settings is reflected in the UI.

@@ -100,7 +100,7 @@ final class AlertPresenter: AlertPresenting {
         overlay.dismiss()
     }
 
-    /// Request notification authorization (called by plan 04's Settings when the user
+    /// Request notification authorization (called by Settings when the user
     /// enables the toggle). Returns whether notifications are authorized afterward.
     @discardableResult
     func requestNotificationAuthorization() async -> Bool {

@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest something Shoo could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would this help with?
+      description: The situation you run into, rather than only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Shoo to do?
+  - type: markdown
+    attributes:
+      value: Shoo has no network access, saves no images and uses no third-party code, so ideas that need those won't fit.

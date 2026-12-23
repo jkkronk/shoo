@@ -28,6 +28,9 @@ const distanceToBox = (p, b) =>
 const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 const inflate = (b, d) => ({ x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
 
+/** AlertManager.requiredSustainedHits in the app. */
+export const HITS = 3;
+
 /** Coordinates are normalised to the camera frame, 0 to 1 on both axes, y down. */
 export class Detector {
   constructor(sensitivity = 0.5) {
@@ -39,6 +42,12 @@ export class Detector {
     this.mouth = this.nose = 0;
     this.sustainedMouth = this.sustainedNose = 0;
     this.active = null;
+    this.hits = 0;
+  }
+
+  /** The app reminds you only once the detector has said so for this many frames. */
+  get due() {
+    return this.hits >= HITS;
   }
 
   regions(face) {
@@ -85,6 +94,7 @@ export class Detector {
       if (this.nose <= c.exit) this.active = mouthOk ? "mouth" : null;
       else if (mouthOk && this.mouth > this.nose) this.active = "mouth";
     }
+    this.hits = this.active ? this.hits + 1 : 0;
     return this.active;
   }
 }

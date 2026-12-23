@@ -66,7 +66,8 @@ Shoo has no Dock icon (`LSUIElement`). While onboarding or Settings is open, it 
 - `AppSettings` stores preferences in `UserDefaults`. It is versioned: when you add or rename a key, bump `currentSchemaVersion` and add a migration step.
 - `MenuBarView` follows `AppState.effectiveState`, which combines camera access, snooze, schedule and errors into one value.
 - `SettingsView` is a single page. `OnboardingView` has four steps: welcome, privacy, camera access and done. Only the camera step can trigger the system's camera prompt.
-- `ActiveSchedule` and the watched-gesture mask work and are tested, but have no controls in Settings yet.
+- `ActiveSchedule` (active hours) is unfinished. It has no controls in Settings, and it only changes what the menu shows; it doesn't pause the camera or the reminders.
+- The watched-gesture mask does reach the detector, but has no controls in Settings either.
 - `Support` holds logging, launch at login, links into System Settings, and version information.
 
 ## Threading

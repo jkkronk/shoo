@@ -14,7 +14,7 @@ Decisions taken (all in code now; only the bundle ID is irreversible, and only o
 | Team ID | `8HW5ABG4L2` | `project.yml`, `fastlane/ExportOptions.plist` |
 | Bundle ID | `io.github.jkkronk.shoo` (tests: `io.github.jkkronk.shoo.tests`) | `project.yml`; log, queue and notification IDs derive from it via `AppInfo.bundleIdentifier` |
 | Category | Productivity (`public.app-category.productivity`) | `Shoo/Info.plist`; pick the same primary category in App Store Connect |
-| Copyright | © 2026 Jonatan Kronander | `Shoo/Info.plist`, site footer; use "2026 Jonatan Kronander" in App Store Connect |
+| Copyright | © 2026 Jonatan Kronander | `Shoo/Info.plist`; use "2026 Jonatan Kronander" in App Store Connect |
 | Version | 1.0.0, build 1 | `project.yml`; `make bump` raises the build number before each upload |
 | Store name | **Your call.** Suggested: "Shoo: Hands Off Your Face" (≤30 chars). A different Mac utility called "Shoo!" already exists | App Store Connect, when creating the app record |
 

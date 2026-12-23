@@ -7,30 +7,33 @@
   <meta name="description" content="Shoo's privacy policy. Shoo has no account, no analytics and no network access. All camera processing happens on your Mac.">
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#ffa3bd">
+  <link rel="preload" href="assets/fonts/dela-gothic-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header class="site-header">
-  <div class="wrap">
-    <a class="brand" href="./">
-      <img src="assets/favicon.png" alt="" width="24" height="24">
-      Shoo
-    </a>
-    <nav class="nav" aria-label="Primary">
-      <a href="./" class="hide-sm">Home</a>
-      <a href="privacy.html" aria-current="page">Privacy</a>
-      <a href="support.html">Support</a>
-      <a href="https://github.com/jkkronk/shoo">GitHub</a>
-      <a class="btn btn-primary btn-sm" href="https://apps.apple.com/app/id6822772523">Download</a>
-    </nav>
-  </div>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="maker" href="./"><img src="assets/shoo.svg" alt="Shoo, home" width="110" height="24"></a>
+  <nav aria-label="Primary">
+    <a href="privacy.html" aria-current="page">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="https://github.com/jkkronk/shoo">GitHub</a>
+  </nav>
 </header>
 
-<main class="prose">
-  <h1>Privacy Policy</h1>
-  <p class="updated">Effective 7 October 2026 · Applies to Shoo for macOS</p>
-
+<main id="main">
+  <div class="masthead">
+    <div>
+      <h1>Privacy Policy</h1>
+      <p>Effective 7 October 2026 · Applies to Shoo for macOS</p>
+    </div>
+    <svg class="peepers" viewBox="0 0 414 200" aria-hidden="true"><defs><clipPath id="w"><circle cx="100" cy="100" r="70"/></clipPath></defs><g><circle class="white" cx="100" cy="100" r="70"/><g transform="translate(0 0)"><circle class="ink" cx="100" cy="100" r="31"/><circle class="white" cx="110" cy="89" r="8"/></g><g clip-path="url(#w)"><rect class="skin-fill" x="30" y="124" width="140" height="70"/><g transform="translate(0 -40)"><rect class="skin-fill" x="30" y="-40" width="140" height="205"/><rect class="ink" x="30" y="158" width="140" height="13"/></g></g><circle class="iris" cx="100" cy="100" r="80"/></g><g transform="translate(214 0)"><circle class="white" cx="100" cy="100" r="70"/><g transform="translate(0 0)"><circle class="ink" cx="100" cy="100" r="31"/><circle class="white" cx="110" cy="89" r="8"/></g><g clip-path="url(#w)"><rect class="skin-fill" x="30" y="124" width="140" height="70"/><g transform="translate(0 -40)"><rect class="skin-fill" x="30" y="-40" width="140" height="205"/><rect class="ink" x="30" y="158" width="140" height="13"/></g></g><circle class="iris" cx="100" cy="100" r="80"/></g></svg>
+  </div>
+  <div class="prose">
   <div class="callout">
     <p><strong>The short version:</strong> Shoo has no account, no analytics and no network access. Your camera is used only while watching is on, every frame is processed on your Mac and immediately discarded, and nothing is ever recorded, saved or sent anywhere.</p>
   </div>
@@ -135,18 +138,19 @@
 
   <h2 id="contact">13. Contact</h2>
   <p>Questions about privacy? Open an issue at <a href="https://github.com/jkkronk/shoo/issues">github.com/jkkronk/shoo/issues</a> or see the <a href="support.html">support page</a> for other ways to reach us.</p>
+  </div>
 </main>
 
-<footer class="site-footer">
-  <div class="wrap">
-    <div>© 2026 Jonatan Kronander · MIT License</div>
-    <nav aria-label="Footer">
-      <a href="privacy.html">Privacy</a>
-      <a href="support.html">Support</a>
-      <a href="https://github.com/jkkronk/shoo">GitHub</a>
-      <a href="https://github.com/jkkronk/shoo/releases">Releases</a>
-    </nav>
-  </div>
+<footer class="foot">
+  <p class="made">Shoo is a product of Milly Lab.</p>
+  <nav aria-label="Footer">
+    <a href="https://apps.apple.com/app/id6822772523">Mac App Store</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="https://github.com/jkkronk/shoo">GitHub</a>
+    <a href="https://github.com/jkkronk/shoo/releases">Releases</a>
+  </nav>
+  <p class="legal">© 2026 Jonatan Kronander · MIT License</p>
 </footer>
 
 </body>

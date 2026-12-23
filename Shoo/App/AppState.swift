@@ -41,6 +41,9 @@ final class AppState: ObservableObject {
     /// into future active/inactive windows.
     @Published private(set) var scheduleOverrideUntil: Date?
 
+    /// Reminders per day for the last week, oldest first. Drawn as a small chart in the menu.
+    @Published private(set) var lastSevenDays: [CatchStatsStore.Day] = []
+
     let settings: AppSettings
 
     /// Captures SwiftUI's `openSettings` action (set from the menu's `.onAppear`) so the menu
@@ -491,9 +494,10 @@ final class AppState: ObservableObject {
 
     // MARK: - Plan 04: daily stats
 
-    /// Refresh `triggersToday` from the catch-stats store (called on each fire and on appear).
+    /// Refresh the reminder counts from the catch-stats store (called on each fire and on appear).
     func refreshTriggersToday() {
         triggersToday = stats.count(on: now())
+        lastSevenDays = stats.last7Days()
     }
 
     // MARK: - Plan 04: launch-at-login sync

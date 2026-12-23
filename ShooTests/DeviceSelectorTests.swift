@@ -2,7 +2,7 @@ import XCTest
 @testable import Shoo
 
 /// ``DeviceSelector/rank`` preference order over the pure ``CameraDescriptor`` core:
-/// remembered device → system default → built-in wide-angle → first available, with
+/// picked device → remembered device → system default → built-in wide-angle → first available, with
 /// desk-view cameras skipped unless nothing else exists.
 final class DeviceSelectorTests: XCTestCase {
     private func cam(
@@ -18,7 +18,21 @@ final class DeviceSelectorTests: XCTestCase {
     func testRememberedDeviceWins() {
         let devices = [cam("built-in", builtIn: true), cam("external")]
         let pick = DeviceSelector.rank(
-            preferredID: "external", systemDefaultID: "built-in", devices: devices)
+            preferredID: nil, rememberedID: "external", systemDefaultID: "built-in", devices: devices)
+        XCTAssertEqual(pick?.uniqueID, "external")
+    }
+
+    func testPickedDeviceBeatsRemembered() {
+        let devices = [cam("built-in", builtIn: true), cam("external")]
+        let pick = DeviceSelector.rank(
+            preferredID: "built-in", rememberedID: "external", systemDefaultID: "external", devices: devices)
+        XCTAssertEqual(pick?.uniqueID, "built-in")
+    }
+
+    func testRememberedWhilePickedIsUnplugged() {
+        let devices = [cam("built-in", builtIn: true), cam("external")]
+        let pick = DeviceSelector.rank(
+            preferredID: "unplugged", rememberedID: "external", systemDefaultID: "built-in", devices: devices)
         XCTAssertEqual(pick?.uniqueID, "external")
     }
 

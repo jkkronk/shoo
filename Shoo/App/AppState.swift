@@ -36,9 +36,10 @@ final class AppState: ObservableObject {
     /// date rollover). Surfaced in the menu as "N reminders today".
     @Published private(set) var triggersToday: Int = 0
 
-    /// When the user overrides the active-hours schedule from the menu ("Watch anyway"),
-    /// scheduling is ignored until the next launch. Pure menu affordance.
-    @Published private(set) var scheduleOverride: Bool = false
+    /// When the user overrides the active-hours schedule from the menu ("Watch anyway"), the
+    /// schedule is ignored until this instant: its next boundary, so the override doesn't bleed
+    /// into future active/inactive windows.
+    @Published private(set) var scheduleOverrideUntil: Date?
 
     let settings: AppSettings
 
@@ -56,7 +57,7 @@ final class AppState: ObservableObject {
     let now: () -> Date
 
     private let camera: FrameSource
-    private let detector = HandFaceDetector()
+    private let detector: HandFaceDetector
     private let stats: CatchStatsStore
     private let presenter: AlertPresenter
     private let alerts: AlertManager
@@ -67,7 +68,9 @@ final class AppState: ObservableObject {
     private var latestFrame: (buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation)?
     private var cancellables = Set<AnyCancellable>()
     private var foregroundWindowObserver: NSObjectProtocol?
-    private var dayChangeObserver: NSObjectProtocol?
+    /// Notifications that mean "what time is it?" may have a new answer: a new day, waking from
+    /// sleep, a clock change.
+    private var timeObservers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var scheduleTimer: Timer?
     private var snoozeTimer: Timer?
     /// Windows we intentionally brought to the foreground (Settings / onboarding). Activation
@@ -80,23 +83,15 @@ final class AppState: ObservableObject {
     var permissionProvider: () -> CameraPermission.Status = { CameraPermission.current }
     var permissionRequester: () async -> CameraPermission.Status = { await CameraPermission.request() }
 
-    /// SF Symbol shown in the menu bar; reflects the current session state.
-    var menuBarSymbolName: String {
-        switch sessionState {
-        case .running: return "hand.raised.fill"
-        case .pausedAuto: return "hand.raised.slash"
-        case .noPermission, .noDevice, .failed, .interrupted: return "exclamationmark.triangle"
-        case .idle, .starting: return "hand.raised.slash"
-        }
-    }
-
     init(frameSource: FrameSource = CameraController(),
+         detector: HandFaceDetector = HandFaceDetector(),
          settings: AppSettings? = nil,
          now: @escaping () -> Date = { Date() }) {
         self.now = now
         let settings = settings ?? AppSettings()
         self.settings = settings
         self.camera = frameSource
+        self.detector = detector
         self.power = PowerCoordinator(frameSource: frameSource)
         // Alerting layer: shared clock keeps the state machine and stats in lock-step.
         let stats = CatchStatsStore(clock: now)
@@ -124,15 +119,17 @@ final class AppState: ObservableObject {
         observeSensitivity()
         observeWatchedGestures()
         observeAlertSettings()
+        observePreferredCamera()
         // Keep the menu's "reminders today" counter fresh.
         self.alerts.onFire = { [weak self] in self?.refreshTriggersToday() }
         refreshTriggersToday()
         // Reflect the real login-item state (it can desync from settings via System Settings).
         syncLaunchAtLogin()
         installForegroundWindowObserver()
-        installDayRolloverObserver()
+        installTimeObservers()
         observeSchedule()
         scheduleBoundaryTimer()
+        syncCaptureGates()
         // Honor a notification permission granted in a previous session without re-toggling.
         Task { await presenter.refreshNotificationAuthorization() }
     }
@@ -147,7 +144,33 @@ final class AppState: ObservableObject {
     func stopWatching() {
         isWatching = false
         camera.stop()
-        detector.reset()  // clear temporal state so we don't resume mid-gesture
+        forgetFrames()
+    }
+
+    /// Start capture with the current snooze and schedule applied. ``FrameSource/stop()`` clears
+    /// every pause reason, so they have to be re-applied before each start.
+    private func startCamera() {
+        syncCaptureGates()
+        camera.start()
+    }
+
+    /// Keep the camera off while snoozed or outside active hours: there is nothing to watch for,
+    /// so there is no reason for its light to be on.
+    private func syncCaptureGates() {
+        setPaused(isSnoozed, .snoozed)
+        setPaused(!isWithinActiveHours, .outsideSchedule)
+    }
+
+    private func setPaused(_ paused: Bool, _ reason: CameraSessionState.PauseReason) {
+        if paused { camera.pause(reason) } else { camera.resume(reason) }
+    }
+
+    /// Drop everything derived from past frames, so we neither hold on to a camera image while
+    /// the camera is off nor resume mid-gesture.
+    private func forgetFrames() {
+        detector.reset()
+        latestFrame = nil
+        alerts.handleDetection(.none, cooldown: settings.cooldownSeconds)
     }
 
     func toggleWatching() {
@@ -213,9 +236,7 @@ final class AppState: ObservableObject {
         if let observer = foregroundWindowObserver {
             NotificationCenter.default.removeObserver(observer)
         }
-        if let observer = dayChangeObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
+        for (center, token) in timeObservers { center.removeObserver(token) }
         scheduleTimer?.invalidate()
         snoozeTimer?.invalidate()
     }
@@ -253,12 +274,12 @@ final class AppState: ObservableObject {
         switch permissionProvider() {
         case .authorized:
             cameraStatus = .authorized
-            camera.start()
+            startCamera()
         case .notDetermined:
             let result = await permissionRequester()
             cameraStatus = result
             if result == .authorized {
-                camera.start()
+                startCamera()
             } else {
                 sessionState = .noPermission(result)
                 isWatching = false
@@ -283,7 +304,7 @@ final class AppState: ObservableObject {
         case .authorized:
             // If the user wants to watch but we weren't running, (re)start.
             if isWatching, !isRunning {
-                camera.start()
+                startCamera()
             }
         case .denied, .restricted, .notDetermined:
             // Permission revoked mid-session: actually stop capture (releases the camera +
@@ -307,6 +328,7 @@ final class AppState: ObservableObject {
     /// Call on menu/app activation so a change made in System Settings is reflected, fixing
     /// the never-updated-status bug. Also re-syncs the login-item toggle.
     func refreshCameraStatus() {
+        refreshTimedState()
         refreshPermission()
         syncLaunchAtLogin()
     }
@@ -324,13 +346,18 @@ final class AppState: ObservableObject {
 
     // MARK: - Plan 04: watch-level snooze
 
-    /// Snooze *watching* for `minutes` (also quiets reminders). Surfaced in the menu as a
-    /// "snoozed" state with auto-resume; distinct from a session pause.
+    /// Snooze *watching* for `minutes`: the camera goes off and reminders are quiet. Surfaced in
+    /// the menu as a "snoozed" state with auto-resume.
     func snooze(for minutes: Int) {
         let until = now().addingTimeInterval(TimeInterval(minutes) * 60)
         snoozeUntil = until
         snoozeAlerts(minutes: minutes)
         scheduleSnoozeTimer(until: until)
+        syncCaptureGates()
+    }
+
+    var isSnoozed: Bool {
+        snoozeUntil.map { $0 > now() } ?? false
     }
 
     /// Snooze until tomorrow at the active-hours start (or 9am if no schedule), capped so the
@@ -351,6 +378,7 @@ final class AppState: ObservableObject {
         let minutes = max(1, Int(target.timeIntervalSince(now()) / 60))
         snoozeAlerts(minutes: minutes)
         scheduleSnoozeTimer(until: target)
+        syncCaptureGates()
     }
 
     /// Resume watching/reminders immediately, cancelling any active snooze.
@@ -359,6 +387,7 @@ final class AppState: ObservableObject {
         snoozeTimer?.invalidate()
         snoozeTimer = nil
         resumeAlerts()
+        syncCaptureGates()
     }
 
     private func scheduleSnoozeTimer(until: Date) {
@@ -383,128 +412,81 @@ final class AppState: ObservableObject {
 
     // MARK: - Plan 04: scheduling
 
-    /// Whether watching is permitted by the active-hours schedule right now.
-    /// Advisory — actually gating the camera session on boundaries is plan 02's concern;
-    /// this drives the menu's `.outsideSchedule` state and "Watch anyway" override.
+    /// Whether watching is permitted by the active-hours schedule right now. Outside active hours
+    /// the camera is off (see ``syncCaptureGates()``) and the menu shows `.outsideSchedule`.
     var isWithinActiveHours: Bool {
-        scheduleOverride || settings.activeSchedule.isActive(at: now())
+        if let until = scheduleOverrideUntil, now() < until { return true }
+        return settings.activeSchedule.isActive(at: now())
     }
 
-    /// Ignore the active-hours schedule until the next schedule boundary (menu "Watch anyway").
-    /// Scoped, not permanent: ``handleScheduleBoundary()`` clears it so it doesn't bleed into
-    /// future active/inactive windows.
+    /// Watch now although it's outside active hours, until the next schedule boundary (menu
+    /// "Watch anyway").
     func overrideSchedule() {
-        scheduleOverride = true
+        scheduleOverrideUntil = nextBoundaryDate() ?? .distantFuture
+        syncCaptureGates()
+        if !isWatching { startWatching() }
     }
 
     /// Recompute schedule-derived state when active-hours settings change.
     private func observeSchedule() {
         Publishers.Merge4(
-            settings.$scheduleEnabled.map { _ in () },
-            settings.$activeStartMinutes.map { _ in () },
-            settings.$activeEndMinutes.map { _ in () },
-            settings.$activeWeekdays.map { _ in () }
+            settings.$scheduleEnabled.dropFirst().map { _ in () },
+            settings.$activeStartMinutes.dropFirst().map { _ in () },
+            settings.$activeEndMinutes.dropFirst().map { _ in () },
+            settings.$activeWeekdays.dropFirst().map { _ in () }
         )
+        // `@Published` publishes just *before* the value changes. Hopping through the main queue
+        // makes the sink read the new schedule rather than the old one.
+        .receive(on: DispatchQueue.main)
         .sink { [weak self] in
-            self?.objectWillChange.send()
-            self?.scheduleBoundaryTimer()
+            self?.scheduleOverrideUntil = nil  // it was about the schedule as it was
+            self?.refreshTimedState()
         }
         .store(in: &cancellables)
     }
 
-    /// The next instant the active-hours schedule could flip (next start or end time), or nil
-    /// when scheduling is off. Pure given `now()` so it's unit-testable.
-    ///
-    /// Deliberately ignores `activeWeekdays`: on inactive days the timer fires as a no-op
-    /// (≤2/day) and `effectiveState` recomputes through the weekday-aware
-    /// `ActiveSchedule.isActive`, so the UI is always correct. Weekday-aware boundary math
-    /// isn't worth the calendar complexity.
+    /// The next instant the active-hours schedule opens or closes, or nil when it never does.
     func nextBoundaryDate() -> Date? {
-        guard settings.scheduleEnabled else { return nil }
-        let calendar = Calendar.current
-        let reference = now()
-        let candidates = [settings.activeStartMinutes, settings.activeEndMinutes]
-        let times: [Date] = candidates.compactMap { minutes in
-            guard let today = calendar.date(
-                bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: reference
-            ) else { return nil }
-            return today > reference ? today : calendar.date(byAdding: .day, value: 1, to: today)
-        }
-        return times.min()
+        settings.activeSchedule.nextChange(after: now())
     }
 
-    /// Arm a one-shot timer to the next schedule boundary so the menu re-renders when the
-    /// active/inactive window flips (a computed `effectiveState` won't update on its own).
+    /// Arm a one-shot timer to the next schedule boundary, to turn the camera on or off and
+    /// re-render the menu (a computed `effectiveState` won't update on its own).
     private func scheduleBoundaryTimer() {
         scheduleTimer?.invalidate()
         scheduleTimer = nil
         guard let next = nextBoundaryDate() else { return }
         let interval = max(1, next.timeIntervalSince(now()))
         scheduleTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.handleScheduleBoundary() }
+            Task { @MainActor in self?.refreshTimedState() }
         }
     }
 
-    private func handleScheduleBoundary() {
-        scheduleOverride = false   // a boundary passed; stop overriding the schedule
-        objectWillChange.send()    // re-render the menu's computed effectiveState
-        scheduleBoundaryTimer()    // arm the next boundary
+    /// Bring everything that depends on the time of day up to date: snooze, active hours, the
+    /// daily counts. Called when a timer says so, and also whenever a timer can't be relied on:
+    /// timers stand still while the Mac sleeps, so after a night's sleep they're hours late.
+    func refreshTimedState() {
+        handleSnoozeExpiry()
+        if let until = scheduleOverrideUntil, until <= now() { scheduleOverrideUntil = nil }
+        syncCaptureGates()
+        scheduleBoundaryTimer()
+        refreshTriggersToday()
+        objectWillChange.send()  // re-render the menu's computed effectiveState
     }
 
-    /// Refresh the daily counter at the date rollover so a long-idle agent doesn't show a
-    /// stale "N reminders today" across midnight.
-    private func installDayRolloverObserver() {
-        dayChangeObserver = NotificationCenter.default.addObserver(
-            forName: .NSCalendarDayChanged, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.refreshTriggersToday() }
+    private func installTimeObservers() {
+        let sources: [(NotificationCenter, Notification.Name)] = [
+            (.default, .NSCalendarDayChanged),
+            (.default, .NSSystemClockDidChange),
+            (.default, .NSSystemTimeZoneDidChange),
+            (NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification)
+        ]
+        timeObservers = sources.map { center, name in
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refreshTimedState() }
+            }
+            return (center, token)
         }
-    }
-
-    // MARK: - Plan 04: effective watch state (drives the menu)
-
-    /// A single, menu-friendly summary computed from camera status, watch intent, snooze, and
-    /// the active-hours schedule.
-    enum WatchState: Equatable {
-        case watching
-        case paused
-        case snoozed(until: Date)
-        case needsPermission
-        case permissionDenied
-        case noCamera
-        case cameraError(reason: String)
-        case outsideSchedule
-    }
-
-    /// The state the menu renders. Permission problems take precedence, then hard camera
-    /// errors, then snooze, then the schedule, then watch intent. Keeping `.failed`/
-    /// `.interrupted` here means the popover label/dot agree with `menuBarSymbolName`.
-    var effectiveState: WatchState {
-        switch cameraStatus {
-        case .notDetermined:
-            return .needsPermission
-        case .denied, .restricted:
-            return .permissionDenied
-        case .authorized:
-            break
-        }
-        switch sessionState {
-        case .noDevice:
-            return .noCamera
-        case .failed(let message):
-            return .cameraError(reason: message)
-        case .interrupted(let reason):
-            return .cameraError(reason: reason)
-        default:
-            break
-        }
-        if let until = snoozeUntil, until > now() {
-            return .snoozed(until: until)
-        }
-        if !isWithinActiveHours {
-            return .outsideSchedule
-        }
-        return isWatching ? .watching : .paused
     }
 
     // MARK: - Plan 04: daily stats
@@ -541,6 +523,8 @@ final class AppState: ObservableObject {
             guard let self else { return }
             self.detector.process(pixelBuffer, orientation: orientation) { result in
                 Task { @MainActor in
+                    // A frame that was still being analyzed when capture stopped or paused.
+                    guard self.isWatching, self.isRunning else { return }
                     // Stash the current frame before handling so a synchronous fire can put it
                     // in the overlay (the pooled buffer is safe to cross queues).
                     self.latestFrame = (pixelBuffer, orientation)
@@ -576,6 +560,7 @@ final class AppState: ObservableObject {
     private func observeWatchedGestures() {
         settings.$watchedGestures
             .removeDuplicates()
+            .receive(on: DispatchQueue.main)  // read the new value, not the old (see observeSchedule)
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.detector.updateConfig(self.currentDetectorConfig())
@@ -592,9 +577,19 @@ final class AppState: ObservableObject {
             .store(in: &cancellables)
     }
 
+    /// Hand the camera picked in Settings to the capture layer, now and whenever it changes.
+    private func observePreferredCamera() {
+        settings.$preferredCameraID
+            .removeDuplicates()
+            .sink { [weak self] id in self?.camera.selectCamera(id: id) }
+            .store(in: &cancellables)
+    }
+
     /// Apply a state transition reported by the camera, keeping `cameraStatus` consistent.
     private func apply(_ state: CameraSessionState) {
+        let wasRunning = isRunning
         sessionState = state
+        if wasRunning, !isRunning { forgetFrames() }
         switch state {
         case .noPermission(let status):
             cameraStatus = status

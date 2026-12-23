@@ -36,6 +36,16 @@ final class AppSettingsMigrationTests: XCTestCase {
         XCTAssertEqual(settings.activeStartMinutes, 540)
         XCTAssertEqual(settings.activeEndMinutes, 1020)
         XCTAssertFalse(settings.hasOnboarded)
+        XCTAssertNil(settings.preferredCameraID)
+    }
+
+    func testPickedCameraPersistsAndResets() {
+        let settings = AppSettings(defaults: defaults)
+        settings.preferredCameraID = "camera-1"
+        XCTAssertEqual(AppSettings(defaults: defaults).preferredCameraID, "camera-1")
+        settings.resetToDefaults()
+        XCTAssertNil(settings.preferredCameraID)
+        XCTAssertNil(AppSettings(defaults: defaults).preferredCameraID)
     }
 
     func testSchemaVersionStampedOnInit() {

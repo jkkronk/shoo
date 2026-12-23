@@ -32,6 +32,7 @@
 		694FD7A6B2854D5BCC1D6756 /* AppStatePermissionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8477DD4C2A1731C7DB881A41 /* AppStatePermissionTests.swift */; };
 		6969AEC3C37F94930D3ADB9E /* AlertPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A148B6B8B2CB352B66DD89 /* AlertPresenterTests.swift */; };
 		6FD631CB10990F5A51F45F12 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAFA16800CE5CE19F906F2DB /* SettingsView.swift */; };
+		710696BD44266658BFB167F3 /* WatchSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75952230416D03D36D3FCF9 /* WatchSection.swift */; };
 		715D7C67F9A501D59278A723 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71E5272C156A800FF97312C /* AppSettings.swift */; };
 		7255158C76398F74E42B49D3 /* GestureDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2DC24CEEDD3AF49D2537DE8 /* GestureDetectorTests.swift */; };
 		7AF9CEF5580320BF7468000C /* FrameDownscalerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FDE5D8E6924B7FC4E9D2C7 /* FrameDownscalerTests.swift */; };
@@ -43,6 +44,8 @@
 		8DA15CD560456DFC86076CBF /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9122D488EB1507AA5A8E1191 /* OnboardingView.swift */; };
 		8F9F3D8031261A609F1A2A46 /* ShooAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 573699377C07F1EF46DDF103 /* ShooAppDelegate.swift */; };
 		91BED76043B826AEB80D51A6 /* CameraSessionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA832F603BA5528B7DDA571C /* CameraSessionState.swift */; };
+		988B921CD0E3CB139F38263A /* ActiveHoursSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC18EA04BE550C9614FB055B /* ActiveHoursSection.swift */; };
+		995F6F366AF91156426C1024 /* AppStateCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 838F2C32003F4B75AF754D6B /* AppStateCaptureTests.swift */; };
 		9B5431023A1D3CB26C2E27F0 /* DeviceSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E13206D795131464AA7F3C1 /* DeviceSelector.swift */; };
 		9BFEE88882BFCA70F5029538 /* SystemSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0F299589BA1479B340A3C9B /* SystemSettings.swift */; };
 		9C08550D86089ADC1DF0EF5E /* AppSettingsMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C91D45F0A17558F1BCDF079B /* AppSettingsMigrationTests.swift */; };
@@ -51,6 +54,7 @@
 		A14D1A6EABA6E2EA5B2AFBD2 /* AppInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E041EA7740A320C7B017CB7 /* AppInfo.swift */; };
 		A240AD12F560A86B0F7DDB01 /* ProximityAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBBB9412776D29D98C833143 /* ProximityAnalyzer.swift */; };
 		A35981970A54C92A7964EFE1 /* FrameThrottle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7648EA0B657ED073D4F97AE6 /* FrameThrottle.swift */; };
+		A78FF91B90FBFA1F7E50C649 /* AppState+WatchState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0C78DAD47B123FA82876E9 /* AppState+WatchState.swift */; };
 		AA511147130E4138A9CE923F /* FaceGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F496AE7A392040050189953 /* FaceGeometryTests.swift */; };
 		BD3CB0C4F515C105A66D41D1 /* OverlayController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C17BE83C1A9C3E7207072D25 /* OverlayController.swift */; };
 		BE133CDB36D77C09800404B0 /* FaceGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A177347561B3647AF085FC /* FaceGeometry.swift */; };
@@ -92,6 +96,7 @@
 		32DCB9284A4C6BA94A6851B9 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		374062EC99051E9EAF3B958D /* HandFaceDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandFaceDetector.swift; sourceTree = "<group>"; };
 		38C278443DC7B16D3C6B857E /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		3E0C78DAD47B123FA82876E9 /* AppState+WatchState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+WatchState.swift"; sourceTree = "<group>"; };
 		3F496AE7A392040050189953 /* FaceGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceGeometryTests.swift; sourceTree = "<group>"; };
 		486AD99D1A28B8C44C2F76A6 /* FrameObservationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameObservationFixture.swift; sourceTree = "<group>"; };
 		4C71851B5B98299401FAD867 /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
@@ -110,6 +115,7 @@
 		7E13206D795131464AA7F3C1 /* DeviceSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSelector.swift; sourceTree = "<group>"; };
 		82A8C9C7B9AADCFA4234F956 /* CameraSessionStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSessionStateTests.swift; sourceTree = "<group>"; };
 		82D5B7EB3764DB8C9C9DEBDA /* NotificationAlerter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationAlerter.swift; sourceTree = "<group>"; };
+		838F2C32003F4B75AF754D6B /* AppStateCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateCaptureTests.swift; sourceTree = "<group>"; };
 		8477DD4C2A1731C7DB881A41 /* AppStatePermissionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStatePermissionTests.swift; sourceTree = "<group>"; };
 		85BC56F423507CD568660D77 /* DetectionMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetectionMetricsTests.swift; sourceTree = "<group>"; };
 		8C2AEF5D3535BA3DEB83D474 /* ShooApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShooApp.swift; sourceTree = "<group>"; };
@@ -137,6 +143,7 @@
 		DA832F603BA5528B7DDA571C /* CameraSessionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSessionState.swift; sourceTree = "<group>"; };
 		DB484847ECB0241C22423438 /* Shoo.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shoo.entitlements; sourceTree = "<group>"; };
 		DBBB9412776D29D98C833143 /* ProximityAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityAnalyzer.swift; sourceTree = "<group>"; };
+		DC18EA04BE550C9614FB055B /* ActiveHoursSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveHoursSection.swift; sourceTree = "<group>"; };
 		DD85309118CE48F8D39A455C /* AppStateScheduleSnoozeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateScheduleSnoozeTests.swift; sourceTree = "<group>"; };
 		DEEF57DEA79DBC4B9217AFEA /* AlertPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertPresenter.swift; sourceTree = "<group>"; };
 		E2DC24CEEDD3AF49D2537DE8 /* GestureDetectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GestureDetectorTests.swift; sourceTree = "<group>"; };
@@ -145,6 +152,7 @@
 		E9A177347561B3647AF085FC /* FaceGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceGeometry.swift; sourceTree = "<group>"; };
 		EB8F966D6DAAEF2EC8A1202A /* ShooTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShooTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F13826236659820FD622404F /* FrameDownscaler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameDownscaler.swift; sourceTree = "<group>"; };
+		F75952230416D03D36D3FCF9 /* WatchSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSection.swift; sourceTree = "<group>"; };
 		FBE34AAB7706272C27E7A10D /* ProximityAnalyzerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityAnalyzerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -173,6 +181,7 @@
 				C5514022984FAC8CFBADCCB0 /* AlertManagerStateMachineTests.swift */,
 				61A148B6B8B2CB352B66DD89 /* AlertPresenterTests.swift */,
 				C91D45F0A17558F1BCDF079B /* AppSettingsMigrationTests.swift */,
+				838F2C32003F4B75AF754D6B /* AppStateCaptureTests.swift */,
 				8477DD4C2A1731C7DB881A41 /* AppStatePermissionTests.swift */,
 				DD85309118CE48F8D39A455C /* AppStateScheduleSnoozeTests.swift */,
 				82A8C9C7B9AADCFA4234F956 /* CameraSessionStateTests.swift */,
@@ -207,6 +216,7 @@
 			isa = PBXGroup;
 			children = (
 				38C278443DC7B16D3C6B857E /* AppState.swift */,
+				3E0C78DAD47B123FA82876E9 /* AppState+WatchState.swift */,
 				8C2AEF5D3535BA3DEB83D474 /* ShooApp.swift */,
 				573699377C07F1EF46DDF103 /* ShooAppDelegate.swift */,
 			);
@@ -248,10 +258,12 @@
 		9A701159780186CA41ABAAB4 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				DC18EA04BE550C9614FB055B /* ActiveHoursSection.swift */,
 				7942E38DBD04097343B24D26 /* MenuBarView.swift */,
 				9122D488EB1507AA5A8E1191 /* OnboardingView.swift */,
 				1392A5F915B0BA1E9F3C77CF /* PrivacyPolicyView.swift */,
 				AAFA16800CE5CE19F906F2DB /* SettingsView.swift */,
+				F75952230416D03D36D3FCF9 /* WatchSection.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -403,11 +415,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				988B921CD0E3CB139F38263A /* ActiveHoursSection.swift in Sources */,
 				8765F1000D453603A21DEFBA /* AlertManager.swift in Sources */,
 				3C6ACCB4F84FB97DB8CBCE0B /* AlertPresenter.swift in Sources */,
 				A14D1A6EABA6E2EA5B2AFBD2 /* AppInfo.swift in Sources */,
 				2A3D5D96450834EC3B22FDA1 /* AppLogger.swift in Sources */,
 				715D7C67F9A501D59278A723 /* AppSettings.swift in Sources */,
+				A78FF91B90FBFA1F7E50C649 /* AppState+WatchState.swift in Sources */,
 				F0C8FADA6B81C3FB4DFA73E6 /* AppState.swift in Sources */,
 				A117BADBB47ECDCE5E80C0E1 /* CameraController.swift in Sources */,
 				C88446DB439690A2AC95D528 /* CameraPermission.swift in Sources */,
@@ -442,6 +456,7 @@
 				C50337B6FEC1A68270AF4F56 /* StopMessages.swift in Sources */,
 				9BFEE88882BFCA70F5029538 /* SystemSettings.swift in Sources */,
 				098FD311AB31552BB7B7F688 /* VisionFrameAnalyzer.swift in Sources */,
+				710696BD44266658BFB167F3 /* WatchSection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -453,6 +468,7 @@
 				5EEF854EBCDA5FFD416A26D3 /* AlertManagerStateMachineTests.swift in Sources */,
 				6969AEC3C37F94930D3ADB9E /* AlertPresenterTests.swift in Sources */,
 				9C08550D86089ADC1DF0EF5E /* AppSettingsMigrationTests.swift in Sources */,
+				995F6F366AF91156426C1024 /* AppStateCaptureTests.swift in Sources */,
 				694FD7A6B2854D5BCC1D6756 /* AppStatePermissionTests.swift in Sources */,
 				F81132AC5DCE8DBC871EA56F /* AppStateScheduleSnoozeTests.swift in Sources */,
 				F8AC0D7933C0E63E428ABEC3 /* CameraSessionStateTests.swift in Sources */,

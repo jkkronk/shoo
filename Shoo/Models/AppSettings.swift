@@ -34,6 +34,7 @@ final class AppSettings: ObservableObject {
         static let activeWeekdays = "activeWeekdays"
         static let activeStartMinutes = "activeStartMinutes"
         static let activeEndMinutes = "activeEndMinutes"
+        static let preferredCameraID = "preferredCameraID"
         static let hasOnboarded = "hasOnboarded"
         static let settingsSchemaVersion = "settingsSchemaVersion"
 
@@ -46,7 +47,7 @@ final class AppSettings: ObservableObject {
             snapshotInReminderEnabled,
             startWatchingOnLaunch, watchedGestures,
             scheduleEnabled, activeWeekdays, activeStartMinutes, activeEndMinutes,
-            hasOnboarded
+            preferredCameraID, hasOnboarded
         ]
     }
 
@@ -164,6 +165,12 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(watchedGestures.rawValue, forKey: Keys.watchedGestures) }
     }
 
+    /// `uniqueID` of the camera picked in Settings, or nil to choose automatically. Kept while the
+    /// camera is unplugged, so Shoo returns to it once it's back.
+    @Published var preferredCameraID: String? {
+        didSet { defaults.set(preferredCameraID, forKey: Keys.preferredCameraID) }
+    }
+
     /// Whether first-run onboarding has completed. Gates the onboarding window.
     @Published var hasOnboarded: Bool {
         didSet { defaults.set(hasOnboarded, forKey: Keys.hasOnboarded) }
@@ -220,6 +227,7 @@ final class AppSettings: ObservableObject {
         self.snapshotInReminderEnabled = defaults.bool(forKey: Keys.snapshotInReminderEnabled)
         self.startWatchingOnLaunch = defaults.bool(forKey: Keys.startWatchingOnLaunch)
         self.watchedGestures = GestureMask(rawValue: defaults.integer(forKey: Keys.watchedGestures))
+        self.preferredCameraID = defaults.string(forKey: Keys.preferredCameraID)
         self.hasOnboarded = defaults.bool(forKey: Keys.hasOnboarded)
         self.scheduleEnabled = defaults.bool(forKey: Keys.scheduleEnabled)
         self.activeWeekdays = WeekdaySet(rawValue: defaults.integer(forKey: Keys.activeWeekdays))
@@ -285,6 +293,7 @@ final class AppSettings: ObservableObject {
         snapshotInReminderEnabled = defaults.bool(forKey: Keys.snapshotInReminderEnabled)
         startWatchingOnLaunch = defaults.bool(forKey: Keys.startWatchingOnLaunch)
         watchedGestures = GestureMask(rawValue: defaults.integer(forKey: Keys.watchedGestures))
+        preferredCameraID = defaults.string(forKey: Keys.preferredCameraID)
         hasOnboarded = defaults.bool(forKey: Keys.hasOnboarded)
         scheduleEnabled = defaults.bool(forKey: Keys.scheduleEnabled)
         activeWeekdays = WeekdaySet(rawValue: defaults.integer(forKey: Keys.activeWeekdays))

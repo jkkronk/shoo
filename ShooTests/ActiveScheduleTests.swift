@@ -58,6 +58,24 @@ final class ActiveScheduleTests: XCTestCase {
             at: date(year: 2026, month: 6, day: 3, hour: 12, minute: 0), calendar: calendar))
     }
 
+    /// Friday 22:00 → 06:00 includes the small hours of Saturday, and not those of Friday.
+    func testOvernightWindowBelongsToTheDayItStarts() {
+        let schedule = ActiveSchedule(enabled: true, weekdays: .friday, startMinutes: 1320, endMinutes: 360)
+        func active(day: Int, hour: Int) -> Bool {
+            schedule.isActive(at: date(year: 2026, month: 6, day: day, hour: hour, minute: 0), calendar: calendar)
+        }
+        // 2026-06-05 is a Friday.
+        XCTAssertFalse(active(day: 5, hour: 2))
+        XCTAssertTrue(active(day: 5, hour: 23))
+        XCTAssertTrue(active(day: 6, hour: 2))
+        XCTAssertFalse(active(day: 6, hour: 7))
+        XCTAssertFalse(active(day: 6, hour: 23))
+        // The week wraps: Saturday night runs into Sunday, which is day 1.
+        let saturday = ActiveSchedule(enabled: true, weekdays: .saturday, startMinutes: 1320, endMinutes: 360)
+        XCTAssertTrue(saturday.isActive(
+            at: date(year: 2026, month: 6, day: 7, hour: 2, minute: 0), calendar: calendar))
+    }
+
     func testAllDayWhenStartEqualsEnd() {
         let schedule = ActiveSchedule(enabled: true, weekdays: .all, startMinutes: 0, endMinutes: 0)
         XCTAssertTrue(schedule.isActive(
@@ -95,5 +113,41 @@ final class ActiveScheduleTests: XCTestCase {
         let afternoon = dstCal.date(from: comps)!
         let schedule = ActiveSchedule(enabled: true, weekdays: .all, startMinutes: 540, endMinutes: 1020)
         XCTAssertTrue(schedule.isActive(at: afternoon, calendar: dstCal))
+    }
+
+    // MARK: - nextChange
+
+    private func nextChange(
+        _ weekdays: WeekdaySet, from start: Int, to end: Int, after date: Date, enabled: Bool = true
+    ) -> Date? {
+        ActiveSchedule(enabled: enabled, weekdays: weekdays, startMinutes: start, endMinutes: end)
+            .nextChange(after: date, calendar: calendar)
+    }
+
+    func testNextChangeIsTheNextStartOrEnd() {
+        // Wednesday, 09:00–17:00.
+        func on(_ day: Int, _ hour: Int) -> Date { date(year: 2026, month: 6, day: day, hour: hour, minute: 0) }
+        XCTAssertEqual(nextChange(.all, from: 540, to: 1020, after: on(3, 8)), on(3, 9))
+        XCTAssertEqual(nextChange(.all, from: 540, to: 1020, after: on(3, 9)), on(3, 17))
+        XCTAssertEqual(nextChange(.all, from: 540, to: 1020, after: on(3, 20)), on(4, 9))
+    }
+
+    func testNextChangeSkipsInactiveDays() {
+        func on(_ day: Int, _ hour: Int) -> Date { date(year: 2026, month: 6, day: day, hour: hour, minute: 0) }
+        // Friday evening → Monday morning.
+        XCTAssertEqual(nextChange(.weekdays, from: 540, to: 1020, after: on(5, 18)), on(8, 9))
+        // One day a week, just after it ended → a week later.
+        XCTAssertEqual(nextChange(.friday, from: 540, to: 1020, after: on(5, 18)), on(12, 9))
+        // All day on weekdays changes at midnight.
+        XCTAssertEqual(nextChange(.weekdays, from: 540, to: 540, after: on(5, 12)), on(6, 0))
+        // Overnight on Fridays ends on Saturday morning.
+        XCTAssertEqual(nextChange(.friday, from: 1320, to: 360, after: on(5, 23)), on(6, 6))
+    }
+
+    func testNextChangeIsNilWhenNothingEverChanges() {
+        let noon = date(year: 2026, month: 6, day: 3, hour: 12, minute: 0)
+        XCTAssertNil(nextChange(.all, from: 540, to: 1020, after: noon, enabled: false))
+        XCTAssertNil(nextChange([], from: 540, to: 1020, after: noon))
+        XCTAssertNil(nextChange(.all, from: 540, to: 540, after: noon))
     }
 }

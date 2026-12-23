@@ -29,6 +29,8 @@ final class CameraController: NSObject, FrameSource {
     private var activeDevice: AVCaptureDevice?
     private var isConfigured = false
     private var observersRegistered = false
+    /// The camera picked in Settings, or nil for automatic selection.
+    private var chosenDeviceID: String?
 
     /// User intent: the caller wants us watching. Toggled by `start()`/`stop()`.
     private var wantsToWatch = false
@@ -65,7 +67,10 @@ final class CameraController: NSObject, FrameSource {
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.wantsToWatch = true
-            self.startIfNeeded()
+            // Reconcile rather than start outright: if something is already pausing capture
+            // (snooze, schedule, a locked screen) this reports `.pausedAuto` and the camera
+            // stays off, instead of leaving the state stuck at `.starting`.
+            self.reconcileRunState()
         }
     }
 
@@ -81,17 +86,29 @@ final class CameraController: NSObject, FrameSource {
 
     func pause(_ reason: CameraSessionState.PauseReason) {
         sessionQueue.async { [weak self] in
-            guard let self else { return }
-            self.pauseReasons.insert(reason)
+            guard let self, self.pauseReasons.insert(reason) else { return }
             self.reconcileRunState()
         }
     }
 
     func resume(_ reason: CameraSessionState.PauseReason) {
         sessionQueue.async { [weak self] in
-            guard let self else { return }
-            self.pauseReasons.remove(reason)
+            guard let self, self.pauseReasons.remove(reason) else { return }
             self.reconcileRunState()
+        }
+    }
+
+    func selectCamera(id: String?) {
+        sessionQueue.async { [weak self] in
+            guard let self, id != self.chosenDeviceID else { return }
+            self.chosenDeviceID = id
+            // Nothing to do if that's the camera already in use. With none in use, a new choice
+            // is worth a try: the previous one may have been the problem.
+            guard let device = self.selectDevice(), device.uniqueID != self.activeDevice?.uniqueID
+            else { return }
+            AppLogger.camera.notice("Camera choice changed; reconfiguring")
+            self.tearDownConfiguration()
+            self.startIfNeeded()
         }
     }
 
@@ -113,6 +130,8 @@ final class CameraController: NSObject, FrameSource {
 
     private func startIfNeeded() {
         guard shouldBeRunning else { return }
+        // Already running: don't report a restart that isn't happening.
+        guard !(isConfigured && session.isRunning) else { return emit(.running) }
         emit(.starting)
 
         if !isConfigured {
@@ -161,8 +180,14 @@ final class CameraController: NSObject, FrameSource {
 
     // MARK: - Configuration (sessionQueue only)
 
+    /// The camera to use right now: the one picked in Settings, else the remembered one, else
+    /// the system's best guess (see ``DeviceSelector``).
+    private func selectDevice() -> AVCaptureDevice? {
+        DeviceSelector.selectDevice(preferredID: chosenDeviceID, rememberedID: DeviceSelector.rememberedID)
+    }
+
     private func configure() {
-        guard let device = DeviceSelector.selectDevice() else {
+        guard let device = selectDevice() else {
             AppLogger.camera.error("No usable camera device discovered")
             emit(.noDevice)
             return
@@ -187,8 +212,7 @@ final class CameraController: NSObject, FrameSource {
         session.addInput(input)
         videoInput = input
         activeDevice = device
-        // Persist the chosen device so selection is stable across launches.
-        UserDefaults.standard.set(device.uniqueID, forKey: DeviceSelector.storedDeviceIDKey)
+        DeviceSelector.rememberIfFirst(device.uniqueID)
 
         // Output: raw pixel buffers on our serial queue. Pin BGRA so Core Image (the
         // detector's downscaler) and Vision get a predictable format with no surprise
@@ -343,10 +367,9 @@ final class CameraController: NSObject, FrameSource {
             // Skip if the newcomer is already our active device (spurious re-enumeration) —
             // tearing down a healthy session would flicker the LED and drop frames.
             guard device.uniqueID != self.activeDevice?.uniqueID else { return }
-            // Reconfigure if we currently have no device, or the newcomer is the preferred one.
-            let preferredID = UserDefaults.standard.string(forKey: DeviceSelector.storedDeviceIDKey)
-            let isPreferred = preferredID != nil && device.uniqueID == preferredID
-            if !self.isConfigured || isPreferred {
+            // Reconfigure if we currently have no device, or the newcomer is the one we'd pick
+            // (e.g. the usual webcam is back after we fell back to the built-in camera).
+            if !self.isConfigured || self.selectDevice()?.uniqueID == device.uniqueID {
                 AppLogger.camera.notice("Camera connected; reconfiguring")
                 self.tearDownConfiguration()
                 self.startIfNeeded()

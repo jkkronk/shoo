@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Preferences window: a single grouped settings page over the shared ``AppSettings``,
-/// covering sensitivity, timing, reminders, startup, reset, and about.
+/// covering sensitivity, what and when to watch, timing, reminders, startup, reset, and about.
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
 
@@ -26,6 +26,8 @@ private struct SettingsForm: View {
     var body: some View {
         Form {
             sensitivitySection
+            WatchSection(settings: settings)
+            ActiveHoursSection(settings: settings)
             timingSection
             remindersSection
             startupSection
@@ -54,7 +56,7 @@ private struct SettingsForm: View {
         Section("Sensitivity") {
             VStack(alignment: .leading) {
                 Slider(value: $settings.sensitivity, in: 0...1)
-                Text("Higher sensitivity triggers earlier, but may cause more false alarms.")
+                Text("Higher sensitivity reacts sooner and from farther away, but may cause more false alarms.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

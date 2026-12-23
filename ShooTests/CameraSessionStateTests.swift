@@ -42,12 +42,36 @@ final class CameraSessionStateTests: XCTestCase {
         XCTAssertFalse(set.isPaused, "Single remove should clear an idempotent insert")
     }
 
+    /// Callers repeat themselves (a thermal update that changes nothing, say); only a real change
+    /// may touch the session.
+    func testReportsWhetherAnythingChanged() {
+        var set = PauseReasonSet()
+        XCTAssertFalse(set.remove(.thermal))
+        XCTAssertTrue(set.insert(.thermal))
+        XCTAssertFalse(set.insert(.thermal))
+        XCTAssertTrue(set.remove(.thermal))
+        XCTAssertFalse(set.remove(.thermal))
+    }
+
     func testClearRemovesAllReasons() {
         var set = PauseReasonSet()
         set.insert(.screenLocked)
         set.insert(.thermal)
         set.clear()
         XCTAssertFalse(set.isPaused)
+    }
+
+    /// The user's own choices explain a paused camera better than the state of the machine, and
+    /// the answer mustn't depend on the order in which the reasons arrived.
+    func testPrimaryReasonIsStableAndPrefersTheUsersOwn() {
+        var set = PauseReasonSet()
+        set.insert(.lowPower)
+        set.insert(.screenLocked)
+        XCTAssertEqual(set.primaryReason, .screenLocked)
+        set.insert(.snoozed)
+        XCTAssertEqual(set.primaryReason, .snoozed)
+        set.remove(.snoozed)
+        XCTAssertEqual(set.primaryReason, .screenLocked)
     }
 
     func testStateEquality() {

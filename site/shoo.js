@@ -1,5 +1,5 @@
 // Homepage behaviour: the hand, the eyes that follow it, and the reminder.
-import { clamp, lerp, configFor, Detector, handJoints, fingertips, drawHand, drawSkeleton, lips } from "./scene.js";
+import { clamp, lerp, configFor, Detector, HITS, handJoints, fingertips, drawHand, drawSkeleton, lips } from "./scene.js";
 
 const $ = (id) => document.getElementById(id);
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -365,7 +365,7 @@ class Hero {
     if (now >= this.nextFrame) {
       this.nextFrame = now + FRAME;
       const hit = this.detector.ingest(this.regions, fingertips(this.joints, this.frame));
-      if (hit && awake() && now >= this.readyAt) this.caught(now, !this.touched && !this.script?.byRequest);
+      if (hit && this.detector.due && awake() && now >= this.readyAt) this.caught(now, !this.touched && !this.script?.byRequest);
     }
 
     this.emote(dt, now, sulking);
@@ -533,9 +533,13 @@ class Xray {
     $("lead-nose").setAttribute("d", `M190 259H${(regions.nose.x * 960).toFixed(1)}`);
     $("lead-mouth").setAttribute("d", `M190 381H${(regions.mouth.x * 960).toFixed(1)}`);
     $("mark").style.left = $("mark-text").style.left = `${c.enter * 100}%`;
-    const words = { 3: "Three", 4: "Four", 5: "Five", 6: "Six" };
-    const time = { 3: "a quarter of a second", 4: "a third of a second", 5: "just under half a second", 6: "half a second" };
-    $("effect").textContent = `${words[c.frames]} frames in a row before it speaks, about ${time[c.frames]}.`;
+    const wait = {
+      5: "Five frames in a row before it speaks, just under half a second.",
+      6: "Six frames in a row before it speaks, about half a second.",
+      7: "Seven frames in a row before it speaks, just over half a second.",
+      8: "Eight frames in a row before it speaks, about two thirds of a second.",
+    };
+    $("effect").textContent = wait[c.frames + HITS - 1];
     this.loop?.wake();
   }
 
@@ -554,7 +558,8 @@ class Xray {
     const joints = this.pose();
     if (now >= this.nextFrame) {
       this.nextFrame = now + FRAME;
-      this.show(this.detector.ingest(this.face, fingertips(joints, this.frame)));
+      const hit = this.detector.ingest(this.face, fingertips(joints, this.frame));
+      this.show(this.detector.due ? hit : null);
     }
     return !(calm.matches && !moving && !g);
   }

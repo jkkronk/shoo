@@ -11,8 +11,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
     # Apple Developer Team ID (Individual enrollment). Not a secret: it is embedded in
     # every signed build. Change it only if the app moves to another developer account.
     DEVELOPMENT_TEAM: 8HW5ABG4L2

@@ -41,43 +41,29 @@ final class AlertManagerStateMachineTests: XCTestCase {
         now = now.addingTimeInterval(seconds)
     }
 
-    // MARK: - Arming / debounce
+    // MARK: - Firing
 
-    func testRequiresSustainedHitsBeforeFiring() {
+    /// The detector only reports a contact once it has lasted, so there's nothing left to wait for.
+    func testFiresAsSoonAsAContactIsReported() {
+        feed(false, count: 5)
+        XCTAssertTrue(presenter.presentedLevels.isEmpty)
         feed(true)
-        feed(true)
-        XCTAssertTrue(presenter.presentedLevels.isEmpty, "should not fire before threshold")
-        feed(true)  // third hit reaches requiredSustainedHits = 3
         XCTAssertEqual(presenter.presentedLevels, [.first])
     }
 
-    func testOneDropoutWithinReleaseFramesDoesNotReset() {
-        feed(true)
-        feed(true)
-        feed(false)  // single dropout; releaseFrames = 2 so arming is preserved
-        feed(true)   // resumes; this is the third real hit
-        XCTAssertEqual(presenter.presentedLevels, [.first], "a one-frame dropout should not reset the counter")
-    }
-
-    func testReleaseFramesMissesFullyResetArming() {
-        feed(true)
-        feed(true)
-        feed(false, count: 2)  // releaseFrames met → reset to idle
-        feed(true)
-        feed(true)
-        XCTAssertTrue(presenter.presentedLevels.isEmpty, "counter should have reset to zero")
-        feed(true)
+    func testOneTouchFiresOnceUntilTheCooldownEnds() {
+        feed(true, count: 50)
         XCTAssertEqual(presenter.presentedLevels, [.first])
     }
 
     // MARK: - Cooldown
 
     func testCooldownSuppressesReFireUntilElapsed() {
-        feed(true, count: 3)  // fire #1
+        feed(true)  // fire #1
         XCTAssertEqual(presenter.presentedLevels.count, 1)
 
         advance(cooldown - 1)
-        feed(true, count: 3)  // still cooling down
+        feed(true)  // still cooling down
         XCTAssertEqual(presenter.presentedLevels.count, 1, "should not re-fire during cooldown")
 
         advance(2)  // now past cooldown
@@ -85,8 +71,32 @@ final class AlertManagerStateMachineTests: XCTestCase {
         XCTAssertEqual(presenter.presentedLevels.count, 2)
     }
 
+    /// The reminder worked and the hand went away; touching again later is a new touch, not an
+    /// ignored reminder, however soon it comes.
+    func testANewTouchAfterAReleaseDuringCooldownIsNotAnIgnoredReminder() {
+        manager.escalationThreshold = 1
+        feed(true)
+        advance(1)
+        feed(false)
+        advance(1)
+        feed(true, count: 3)
+        XCTAssertEqual(presenter.presentedLevels, [.first], "still cooling down")
+        advance(cooldown)
+        feed(true)
+        XCTAssertEqual(presenter.presentedLevels, [.first, .first], "must not escalate")
+    }
+
+    func testReleaseDuringCooldownThenNothingReturnsToIdle() {
+        feed(true)
+        feed(false)
+        advance(cooldown + 1)
+        feed(false)
+        XCTAssertEqual(manager.state, .idle)
+        XCTAssertEqual(presenter.presentedLevels, [.first])
+    }
+
     func testTickDrainsElapsedCooldownWithoutFrames() {
-        feed(true, count: 3)  // fire → enter cooldown
+        feed(true)  // fire → enter cooldown
         XCTAssertEqual(presenter.presentedLevels, [.first])
 
         // Frames stop (e.g. watching stopped). Before cooldown elapses, tick keeps cooling.
@@ -103,7 +113,7 @@ final class AlertManagerStateMachineTests: XCTestCase {
     }
 
     func testEachFireRecordsExactlyOneCatch() {
-        feed(true, count: 3)
+        feed(true)
         XCTAssertEqual(stats.count(on: now), 1)
         advance(cooldown + 1)
         feed(true)
@@ -120,7 +130,7 @@ final class AlertManagerStateMachineTests: XCTestCase {
 
         advance(5 * 60 + 1)
         manager.tick()  // expire snooze → idle
-        feed(true, count: 3)
+        feed(true)
         XCTAssertEqual(presenter.presentedLevels, [.first], "resumes firing after snooze expiry")
     }
 
@@ -132,7 +142,7 @@ final class AlertManagerStateMachineTests: XCTestCase {
         XCTAssertTrue(presenter.presentedLevels.isEmpty, "frames ignored while paused")
 
         manager.resume()
-        feed(true, count: 3)
+        feed(true)
         XCTAssertEqual(presenter.presentedLevels, [.first])
     }
 
@@ -141,7 +151,7 @@ final class AlertManagerStateMachineTests: XCTestCase {
     func testEscalatesToPersistentAfterIgnoredCycles() {
         manager.escalationThreshold = 2
 
-        feed(true, count: 3)  // fire #1 (.first), enter cooldown
+        feed(true)  // fire #1 (.first), enter cooldown
         XCTAssertEqual(presenter.presentedLevels.last, .first)
 
         // Keep touching across the cooldown; the next frame past cooldown re-fires.
@@ -157,7 +167,7 @@ final class AlertManagerStateMachineTests: XCTestCase {
     func testCleanReleaseResetsEscalation() {
         manager.escalationThreshold = 2
 
-        feed(true, count: 3)              // fire #1
+        feed(true)              // fire #1
         advance(cooldown + 1)
         feed(true)                        // ignoredCycles = 1
         advance(cooldown + 1)
@@ -166,8 +176,8 @@ final class AlertManagerStateMachineTests: XCTestCase {
 
         // A clean release resets escalation back to .first.
         advance(cooldown + 1)
-        feed(false, count: 2)             // releaseFrames met → idle, escalation reset
-        feed(true, count: 3)              // fresh fire should be .first again
+        feed(false)                       // released → idle, escalation reset
+        feed(true)              // fresh fire should be .first again
         XCTAssertEqual(presenter.presentedLevels.last, .first)
     }
 

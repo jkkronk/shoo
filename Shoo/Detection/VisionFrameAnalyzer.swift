@@ -13,7 +13,7 @@ protocol FrameAnalyzing: AnyObject {
                  orientation: CGImagePropertyOrientation) -> FrameObservation
 }
 
-/// Runs the two on-device Vision requests (face landmarks + hand pose) for one frame and
+/// Runs the on-device Vision requests (hand pose, then face landmarks) for one frame and
 /// translates the observations into the neutral ``FrameObservation`` shape.
 ///
 /// Stays on the classic `VN*` request API (the Swift-native async surface is macOS 15+;
@@ -35,28 +35,25 @@ final class VisionFrameAnalyzer: FrameAnalyzing {
         return request
     }()
 
-    /// Confidence floor for hand joints; updated from `DetectorConfig` by the coordinator.
-    var handPointConfidence: Float = 0.3
-
-    /// Primary fingertips (weight 1.0) and secondary DIP joints (weight 0.4).
-    private static let primaryTips: [(VNHumanHandPoseObservation.JointName, Double)] = [
-        (.thumbTip, 1.0), (.indexTip, 1.0), (.middleTip, 1.0),
-        (.ringTip, 1.0), (.littleTip, 1.0)
-    ]
-    private static let secondaryJoints: [(VNHumanHandPoseObservation.JointName, Double)] = [
-        (.indexDIP, 0.4), (.middleDIP, 0.4)
+    private static let fingertips: [VNHumanHandPoseObservation.JointName] = [
+        .thumbTip, .indexTip, .middleTip, .ringTip, .littleTip
     ]
 
     func analyze(_ pixelBuffer: CVPixelBuffer,
                  orientation: CGImagePropertyOrientation) -> FrameObservation {
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
         do {
-            try handler.perform([faceRequest, handRequest])
+            // Hands first: most of the day there is none in view, and then the face doesn't
+            // matter, so skipping it halves the work.
+            try handler.perform([handRequest])
+            let hands = extractHands()
+            guard !hands.isEmpty else { return FrameObservation() }
+            try handler.perform([faceRequest])
+            return FrameObservation(face: extractFace(), hands: hands)
         } catch {
             AppLogger.detection.error("Vision perform failed: \(error.localizedDescription, privacy: .public)")
             return FrameObservation()
         }
-        return FrameObservation(face: extractFace(), hands: extractHands())
     }
 
     // MARK: - Face
@@ -74,9 +71,7 @@ final class VisionFrameAnalyzer: FrameAnalyzing {
         return FaceLandmarks(
             boundingBox: box,
             outerLips: imageNormalizedPoints(landmarks?.outerLips, in: box),
-            nose: imageNormalizedPoints(landmarks?.nose, in: box)
-                + imageNormalizedPoints(landmarks?.noseCrest, in: box),
-            medianLine: imageNormalizedPoints(landmarks?.medianLine, in: box))
+            nose: imageNormalizedPoints(landmarks?.nose, in: box))
     }
 
     /// Convert a face-box-normalized region's points to image-normalized space.
@@ -88,23 +83,11 @@ final class VisionFrameAnalyzer: FrameAnalyzing {
     // MARK: - Hands
 
     private func extractHands() -> [HandLandmarks] {
-        var hands: [HandLandmarks] = []
-        for observation in handRequest.results ?? [] {
-            // Query only the joints we use (5 tips + 2 DIPs + wrist) instead of
-            // `recognizedPoints(.all)`, which allocates all 21 joints per frame.
-            var tips: [HandPoint] = []
-            for (joint, weight) in Self.primaryTips + Self.secondaryJoints {
-                guard let point = try? observation.recognizedPoint(joint),
-                      point.confidence > handPointConfidence else { continue }
-                tips.append(HandPoint(location: point.location, confidence: point.confidence, weight: weight))
-            }
-            // Wrist (weight 0): posture only, not triggering.
-            let wrist = (try? observation.recognizedPoint(.wrist))
-                .flatMap { $0.confidence > handPointConfidence ? $0.location : nil }
-            if !tips.isEmpty || wrist != nil {
-                hands.append(HandLandmarks(fingertips: tips, wrist: wrist))
-            }
+        (handRequest.results ?? []).map { observation in
+            HandLandmarks(fingertips: Self.fingertips.compactMap { joint in
+                guard let point = try? observation.recognizedPoint(joint) else { return nil }
+                return HandPoint(location: point.location, confidence: point.confidence)
+            })
         }
-        return hands
     }
 }

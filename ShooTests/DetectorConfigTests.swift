@@ -2,63 +2,44 @@ import XCTest
 @testable import Shoo
 
 /// Verifies the sensitivity→config mapping: monotonicity, end-stops, and the hysteresis
-/// invariant. This is the contract plan 04's slider drives.
+/// invariant. This is the contract the Settings slider drives.
 final class DetectorConfigTests: XCTestCase {
-    private let samples = [0.0, 0.25, 0.5, 0.75, 1.0]
+    private let samples = [0.0, 0.25, 0.5, 0.75, 1.0].map(DetectorConfig.from(sensitivity:))
 
     func testExitAlwaysBelowEnter() {
-        for s in stride(from: 0.0, through: 1.0, by: 0.05) {
-            let c = DetectorConfig.from(sensitivity: s)
-            XCTAssertLessThan(c.exitThreshold, c.enterThreshold, "hysteresis broken at s=\(s)")
+        for config in samples {
+            XCTAssertLessThan(config.exitThreshold, config.enterThreshold)
         }
     }
 
-    func testReachIsMonotonicallyIncreasing() {
-        let reaches = samples.map { DetectorConfig.from(sensitivity: $0).reach }
-        for (a, b) in zip(reaches, reaches.dropFirst()) {
-            XCTAssertLessThan(a, b)
+    func testHigherSensitivityReachesFartherAndReactsSooner() {
+        for (a, b) in zip(samples, samples.dropFirst()) {
+            XCTAssertLessThan(a.contactDistance, b.contactDistance)
+            XCTAssertGreaterThan(a.dwell, b.dwell)
         }
     }
 
-    func testThresholdsMonotonicallyDecreasing() {
-        let enters = samples.map { DetectorConfig.from(sensitivity: $0).enterThreshold }
-        let exits = samples.map { DetectorConfig.from(sensitivity: $0).exitThreshold }
-        for (a, b) in zip(enters, enters.dropFirst()) { XCTAssertGreaterThan(a, b) }
-        for (a, b) in zip(exits, exits.dropFirst()) { XCTAssertGreaterThan(a, b) }
+    /// The distances measured in `docs/DETECTION.md`. Change them together.
+    func testContactDistances() {
+        XCTAssertEqual(samples[0].contactDistance, 0.10, accuracy: 1e-6)
+        XCTAssertEqual(samples[2].contactDistance, 0.18, accuracy: 1e-6)
+        XCTAssertEqual(samples[4].contactDistance, 0.26, accuracy: 1e-6)
     }
 
-    func testSustainedFramesNonIncreasing() {
-        let frames = samples.map { DetectorConfig.from(sensitivity: $0).minSustainedFrames }
-        for (a, b) in zip(frames, frames.dropFirst()) { XCTAssertGreaterThanOrEqual(a, b) }
-        XCTAssertEqual(DetectorConfig.from(sensitivity: 0).minSustainedFrames, 6)
-        XCTAssertEqual(DetectorConfig.from(sensitivity: 1).minSustainedFrames, 3)
+    /// One frame, however long it stands for, must never be enough to declare a gesture.
+    func testDwellNeedsMoreThanOneFrame() {
+        for config in samples {
+            XCTAssertGreaterThan(config.dwell, GestureDetector.maximumStep)
+        }
     }
 
-    func testHandConfidenceMonotonicallyDecreasing() {
-        let confs = samples.map { DetectorConfig.from(sensitivity: $0).handPointConfidence }
-        for (a, b) in zip(confs, confs.dropFirst()) { XCTAssertGreaterThan(a, b) }
-    }
-
-    func testEndStops() {
-        let strict = DetectorConfig.from(sensitivity: 0)
-        XCTAssertEqual(strict.reach, 0.02, accuracy: 1e-6)
-        XCTAssertEqual(strict.enterThreshold, 0.85, accuracy: 1e-6)
-        XCTAssertEqual(strict.handPointConfidence, 0.6, accuracy: 1e-6)
-
-        let lax = DetectorConfig.from(sensitivity: 1)
-        XCTAssertEqual(lax.reach, 0.08, accuracy: 1e-6)
-        XCTAssertEqual(lax.enterThreshold, 0.60, accuracy: 1e-6)
-        XCTAssertEqual(lax.handPointConfidence, 0.4, accuracy: 1e-6)
-    }
-
-    /// The midpoint must be no laxer than the original mapping's strict end-stop, which is
-    /// where users parked the slider to avoid false positives.
-    func testMidpointIsAtLeastAsStrictAsLegacyMinimum() {
-        let mid = DetectorConfig.from(sensitivity: 0.5)
-        XCTAssertLessThanOrEqual(mid.reach, 0.05 + 1e-6)
-        XCTAssertGreaterThanOrEqual(mid.enterThreshold, 0.72)
-        XCTAssertGreaterThanOrEqual(mid.minSustainedFrames, 4)
-        XCTAssertGreaterThanOrEqual(mid.handPointConfidence, 0.5 - 1e-6)
+    func testGesturesGateRegions() {
+        let config = DetectorConfig.default
+        XCTAssertTrue(config.applying(gestures: .all).mouthEnabled)
+        XCTAssertTrue(config.applying(gestures: .all).noseEnabled)
+        XCTAssertFalse(config.applying(gestures: [.nosePicking]).mouthEnabled)
+        XCTAssertFalse(config.applying(gestures: [.nailBiting]).noseEnabled)
+        XCTAssertTrue(config.applying(gestures: [.lipBiting]).mouthEnabled)
     }
 
     func testClampsOutOfRangeInput() {

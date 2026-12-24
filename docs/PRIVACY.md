@@ -20,8 +20,8 @@ Shoo is designed to be private by default. It has no account, no analytics, and 
 Shoo keeps a few things in its own preferences (`UserDefaults`, inside the app's sandbox):
 
 - your settings (sensitivity, timing, reminder options, launch at login, and so on);
-- a count of reminders per day, kept for 90 days, for the "reminders today" count in the menu;
-- the identifier of the camera it last used, so it picks the same camera next time.
+- a count of reminders per day, kept for 90 days, for the counts in the menu;
+- the identifier of the camera it uses, so it picks the same camera next time.
 
 ## What Shoo does NOT do
 

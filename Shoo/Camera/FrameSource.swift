@@ -28,6 +28,10 @@ protocol FrameSource: AnyObject {
     /// Clear a previously requested pause reason; resumes only when no reasons remain.
     func resume(_ reason: CameraSessionState.PauseReason)
 
+    /// Use the camera with this `uniqueID` (picked in Settings), or choose automatically when nil.
+    /// Takes effect immediately if capture is running.
+    func selectCamera(id: String?)
+
     /// Target capture frame rate. ``PowerCoordinator`` lowers this under thermal/low-power pressure.
     func setTargetFPS(_ fps: Int)
 }

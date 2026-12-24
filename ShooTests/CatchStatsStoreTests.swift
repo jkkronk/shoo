@@ -53,11 +53,11 @@ final class CatchStatsStoreTests: XCTestCase {
         let week = store.last7Days()
         XCTAssertEqual(week.count, 7)
         // Last entry is "today" (the latest clock value) with 2 catches.
-        XCTAssertEqual(week.last?.count, 2)
+        XCTAssertEqual(week.last?.reminders, 2)
         // The day before has 1.
-        XCTAssertEqual(week[week.count - 2].count, 1)
+        XCTAssertEqual(week[week.count - 2].reminders, 1)
         // Earlier days are zero.
-        XCTAssertEqual(week.first?.count, 0)
+        XCTAssertEqual(week.first?.reminders, 0)
     }
 
     func testPrunesEntriesOlderThanRetention() {

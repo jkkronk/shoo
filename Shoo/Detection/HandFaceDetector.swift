@@ -1,111 +1,118 @@
 import CoreVideo
 import Foundation
 import ImageIO
+import QuartzCore
 
-/// Coordinates the detection pipeline on a serial queue: analyze (Vision) → per-frame score
-/// (``ProximityAnalyzer`` over ``FaceGeometry``) → temporal model (``GestureDetector``) →
+/// Runs detection on a serial queue: analyze (Vision) → ``DetectionPipeline`` →
 /// ``DetectionResult``.
 ///
 /// Frames arrive **already downscaled and owned** (the capture layer runs ``FrameDownscaler``
-/// synchronously on the capture queue, where the source buffer is valid). This type is just
-/// the threading + coalescing glue. All detector state (`gesture`, `config`) is touched
-/// **only** on `detectionQueue`; config swaps hop onto that queue so nothing is mutated
-/// cross-thread.
+/// synchronously on the capture queue, where the source buffer is valid). This type is the
+/// threading, coalescing and pacing glue. All detector state is touched **only** on
+/// `detectionQueue`, except the mailbox, which has its own lock.
 final class HandFaceDetector {
+    /// Called on the detection queue with the verdict for a frame that was analyzed.
+    typealias Completion = (DetectionResult) -> Void
+
+    private struct Frame {
+        let buffer: CVPixelBuffer
+        let orientation: CGImagePropertyOrientation
+        let timestamp: TimeInterval
+        let completion: Completion
+    }
+
+    /// Analysis rate while no hand is in view. Nothing can happen until one shows up, and at
+    /// this rate it's noticed within 0.2 s.
+    static let idleFPS = 5
+    /// How long after last seeing a hand to keep analyzing every frame.
+    static let handLinger: TimeInterval = 2
+
     private let analyzer: FrameAnalyzing
     private let detectionQueue = DispatchQueue(label: AppInfo.bundleIdentifier + ".detection", qos: .userInitiated)
 
+    /// Single-slot mailbox: only the newest frame waits while another is being analyzed, so a
+    /// slow Mac drops frames instead of falling ever further behind. Guarded by `mailboxLock`.
+    private var pendingFrame: Frame?
+    private let mailboxLock = NSLock()
+
     // detectionQueue-only state ----------------------------------------------
-    private var gesture: GestureDetector
-    private var config: DetectorConfig
-    private var proximityScorer: ProximityAnalyzer
-    /// Single-slot mailbox: only the newest pending frame is kept while one is in flight,
-    /// so we never queue up a backlog under load.
-    private var pendingFrame: (buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation)?
-    private var isProcessing = false
+    private var pipeline: DetectionPipeline
+    private let idleThrottle = FrameThrottle(targetFPS: HandFaceDetector.idleFPS)
+    private var lastHandTime = -TimeInterval.greatestFiniteMagnitude
     // ------------------------------------------------------------------------
 
     /// Injection point so tests can drive a `MockFrameAnalyzer`.
     init(analyzer: FrameAnalyzing = VisionFrameAnalyzer(),
          config: DetectorConfig = .default) {
         self.analyzer = analyzer
-        self.config = config
-        self.gesture = GestureDetector(config: config)
-        self.proximityScorer = ProximityAnalyzer(reach: config.reach, chinRestPenalty: config.chinRestPenalty)
-        applyConfigToAnalyzer(config)
+        self.pipeline = DetectionPipeline(config: config)
     }
 
-    /// Swap the sensitivity-derived tunables. Hops onto the detection queue so detector
+    /// Swap the settings-derived tunables. Hops onto the detection queue so detector
     /// state isn't mutated cross-thread.
     func updateConfig(_ newConfig: DetectorConfig) {
         detectionQueue.async { [weak self] in
-            guard let self else { return }
-            self.config = newConfig
-            self.gesture.config = newConfig
-            self.proximityScorer = ProximityAnalyzer(
-                reach: newConfig.reach, chinRestPenalty: newConfig.chinRestPenalty)
-            self.applyConfigToAnalyzer(newConfig)
+            self?.pipeline.config = newConfig
         }
     }
 
-    /// Reset temporal state (e.g. when watching stops). Hops onto the detection queue.
+    /// Forget everything seen so far (e.g. when watching stops or pauses).
     func reset() {
+        _ = takePendingFrame()
         detectionQueue.async { [weak self] in
-            self?.gesture.reset()
-            self?.pendingFrame = nil
+            guard let self else { return }
+            self.pipeline.reset()
+            self.lastHandTime = -TimeInterval.greatestFiniteMagnitude
         }
     }
 
-    /// Ingest one frame. Coalesces to a single-slot mailbox; `completion` is called on the
-    /// detection queue with the latest ``DetectionResult`` for each frame actually processed.
+    /// Ingest one frame. `completion` is called on the detection queue for each frame that is
+    /// analyzed; frames that are superseded, or skipped while no hand is around, don't call it.
     func process(_ pixelBuffer: CVPixelBuffer,
                  orientation: CGImagePropertyOrientation,
-                 completion: @escaping (DetectionResult) -> Void) {
+                 timestamp: TimeInterval = CACurrentMediaTime(),
+                 completion: @escaping Completion) {
+        let frame = Frame(
+            buffer: pixelBuffer, orientation: orientation, timestamp: timestamp, completion: completion)
+        mailboxLock.lock()
+        let alreadyScheduled = pendingFrame != nil
+        pendingFrame = frame
+        mailboxLock.unlock()
+        // The block queued for the frame we just replaced will pick this one up instead.
+        guard !alreadyScheduled else { return }
         detectionQueue.async { [weak self] in
-            guard let self else { return }
-            // Keep only the newest pending frame; process immediately if idle.
-            self.pendingFrame = (pixelBuffer, orientation)
-            guard !self.isProcessing else { return }
-            self.drainMailbox(completion: completion)
+            guard let self, let frame = self.takePendingFrame() else { return }
+            self.analyze(frame)
         }
     }
 
-    // MARK: - Pipeline (detectionQueue only)
-
-    private func drainMailbox(completion: @escaping (DetectionResult) -> Void) {
-        guard let (buffer, orientation) = pendingFrame else { return }
-        pendingFrame = nil
-        isProcessing = true
-
-        let result = runPipeline(buffer, orientation: orientation)
-        completion(result)
-
-        isProcessing = false
-        // If a newer frame arrived while we were busy, process it now.
-        if pendingFrame != nil {
-            drainMailbox(completion: completion)
-        }
+    /// The tunables in use, once every pending update has been applied. For tests.
+    var currentConfig: DetectorConfig {
+        detectionQueue.sync { pipeline.config }
     }
 
-    private func runPipeline(_ pixelBuffer: CVPixelBuffer,
-                             orientation: CGImagePropertyOrientation) -> DetectionResult {
-        // The buffer is already downscaled & owned by the capture layer.
-        let observation = analyzer.analyze(pixelBuffer, orientation: orientation)
-
-        // No face → no contact; decay the temporal model toward zero.
-        guard let face = observation.face else {
-            return gesture.ingest(.zero)
-        }
-        let geometry = FaceGeometry(landmarks: face, regionPad: config.regionPad)
-        let frameScore = proximityScorer.frameScore(
-            geometry: geometry, fingertips: observation.allFingertips)
-        // Suppress regions the user isn't watching so a disabled gesture can't arm.
-        let masked = frameScore.masked(mouthEnabled: config.mouthEnabled, noseEnabled: config.noseEnabled)
-        return gesture.ingest(masked)
+    /// Block until every frame handed over so far is done. For tests.
+    func waitUntilIdle() {
+        detectionQueue.sync {}
     }
 
-    private func applyConfigToAnalyzer(_ config: DetectorConfig) {
-        // Push the hand-confidence floor into the Vision analyzer when applicable.
-        (analyzer as? VisionFrameAnalyzer)?.handPointConfidence = config.handPointConfidence
+    private func takePendingFrame() -> Frame? {
+        mailboxLock.lock()
+        defer { mailboxLock.unlock() }
+        defer { pendingFrame = nil }
+        return pendingFrame
+    }
+
+    // MARK: - Analysis (detectionQueue only)
+
+    private func analyze(_ frame: Frame) {
+        let handAround = frame.timestamp - lastHandTime < Self.handLinger
+        // Always ask the throttle, so its schedule stays current while a hand is around too.
+        let idleSlot = idleThrottle.shouldProcess(now: frame.timestamp)
+        guard handAround || idleSlot else { return }
+
+        let observation = analyzer.analyze(frame.buffer, orientation: frame.orientation)
+        if !observation.hands.isEmpty { lastHandTime = frame.timestamp }
+        frame.completion(pipeline.ingest(observation, at: frame.timestamp))
     }
 }

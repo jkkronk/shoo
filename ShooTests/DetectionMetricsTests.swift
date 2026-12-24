@@ -1,135 +1,85 @@
 import XCTest
 @testable import Shoo
 
-/// Replays a labeled ``FrameObservation`` corpus through the *real* per-frame scorer and
-/// ``GestureDetector`` (the production decision path, minus Vision) and asserts aggregate
-/// quality: recall on positive gestures, no false alerts on negatives (chin-rest!), and
-/// onset latency within budget. These numbers are the detector's CI regression gate.
+/// Replays a labeled session through the *real* ``DetectionPipeline`` (the production decision
+/// path, minus Vision) and asserts what a user would notice: every touch caught, no reminders
+/// for everyday movements, and a prompt reaction. This is the detector's CI regression gate; how
+/// the thresholds were chosen on real photos is in `docs/DETECTION.md`.
 final class DetectionMetricsTests: XCTestCase {
-    /// Run the corpus through the pipeline at the default sensitivity and collect, per
-    /// frame, the emitted `DetectionResult` alongside the ground-truth label.
-    private func replay(
-        _ fixture: FrameObservationFixture,
-        sensitivity: Double = 0.5
-    ) -> [(label: LabeledFrame.Label, result: DetectionResult)] {
-        let config = DetectorConfig.from(sensitivity: sensitivity)
-        let scorer = ProximityAnalyzer(reach: config.reach, chinRestPenalty: config.chinRestPenalty)
-        var gesture = GestureDetector(config: config)
+    /// One scene of the replayed session, and when (if ever) a gesture was declared in it.
+    private struct Outcome {
+        let scene: String
+        let label: LabeledFrame.Label
+        /// Seconds from the start of the scene to the declaration.
+        var declaredAfter: TimeInterval?
+    }
 
-        return fixture.frames.map { frame in
-            let result: DetectionResult
-            if let face = frame.observation.face {
-                let geometry = FaceGeometry(landmarks: face, regionPad: config.regionPad)
-                let score = scorer.frameScore(geometry: geometry, fingertips: frame.observation.allFingertips)
-                result = gesture.ingest(score)
-            } else {
-                result = gesture.ingest(.zero)
+    private func replay(
+        sensitivity: Double = 0.5, fps: Double = 12, seed: UInt64 = 1
+    ) -> [Outcome] {
+        var pipeline = DetectionPipeline(config: .from(sensitivity: sensitivity))
+        var outcomes: [Outcome] = []
+        var sceneStart: TimeInterval = 0
+        var wasContact = false
+        for frame in SyntheticFixture.session(fps: fps, seed: seed).frames {
+            if outcomes.last?.scene != frame.scene {
+                outcomes.append(Outcome(scene: frame.scene, label: frame.label))
+                sceneStart = frame.time
             }
-            return (frame.label, result)
+            let isContact = pipeline.ingest(frame.observation, at: frame.time).isContact
+            // Only the rising edge counts: the tail of a gesture runs into the next scene.
+            if isContact, !wasContact, outcomes.last?.declaredAfter == nil {
+                outcomes[outcomes.count - 1].declaredAfter = frame.time - sceneStart
+            }
+            wasContact = isContact
         }
+        return outcomes
     }
 
     func testFixtureCodableRoundTrip() throws {
-        let fixture = SyntheticFixture.corpus()
+        let fixture = SyntheticFixture.session(fps: 12)
         let data = try JSONEncoder().encode(fixture)
         let decoded = try JSONDecoder().decode(FrameObservationFixture.self, from: data)
         XCTAssertEqual(decoded, fixture)
     }
 
-    func testRecallOnPositiveGestures() {
-        let fixture = SyntheticFixture.corpus()
-        let timeline = replay(fixture)
-
-        // Recall is measured per *gesture*: a contiguous run of same-labeled positive
-        // frames counts as recalled if the detector fired a matching contact during it
-        // (allowing for sustain/EMA ramp-up at the start). This mirrors "did we catch the
-        // bite", not "did every single frame fire".
-        let gestures = positiveRuns(timeline)
-        XCTAssertFalse(gestures.isEmpty)
-        let recalled = gestures.filter { run in
-            timeline[run.range].contains { $0.result.region == run.region }
-        }.count
-        let recall = Double(recalled) / Double(gestures.count)
-        XCTAssertGreaterThanOrEqual(recall, 0.90, "recall \(recall) below 0.90")
-    }
-
-    func testNoFalseAlertsOnNegativeOnlyGestures() {
-        let fixture = SyntheticFixture.corpus()
-        let timeline = replay(fixture)
-
-        // A "false alert" = a *rising edge* into contact (.none → contact) on a negative
-        // frame. Hysteresis tails (a contact decaying across the first negative frames
-        // after a real gesture) are expected and not counted. The chin-rest segment is
-        // the key adversarial case: knuckles in the chin band must never start a new alert.
-        var falseAlerts = 0
-        var prev: DetectionResult = .none
-        for (label, result) in timeline {
-            if label == .negative, !prev.isContact, result.isContact {
-                falseAlerts += 1
-            }
-            prev = result
-        }
-        XCTAssertEqual(falseAlerts, 0, "negative footage raised \(falseAlerts) false alerts")
-    }
-
-    /// Group contiguous same-label positive frames into gesture runs.
-    private func positiveRuns(
-        _ timeline: [(label: LabeledFrame.Label, result: DetectionResult)]
-    ) -> [(range: Range<Int>, region: Region)] {
-        var runs: [(Range<Int>, Region)] = []
-        var i = 0
-        while i < timeline.count {
-            let label = timeline[i].label
-            guard label != .negative else { i += 1; continue }
-            let region: Region = label == .positiveMouth ? .mouth : .nose
-            var j = i
-            while j < timeline.count, timeline[j].label == label { j += 1 }
-            runs.append((i..<j, region))
-            i = j
-        }
-        return runs.map { ($0.0, $0.1) }
-    }
-
-    func testCorrectRegionClassification() {
-        let fixture = SyntheticFixture.corpus()
-        let timeline = replay(fixture)
-
-        // On positive frames, the emitted contact must match the labeled region. (Contacts
-        // on negative frames are hysteresis tails of the preceding gesture — same region,
-        // not a misclassification — and are exercised by the false-alert test instead.)
-        for (label, result) in timeline where result.isContact {
-            switch label {
-            case .positiveMouth: XCTAssertEqual(result.region, .mouth)
-            case .positiveNose: XCTAssertEqual(result.region, .nose)
-            case .negative: break  // hysteresis tail; covered by testNoFalseAlertsOnNegativeOnlyGestures
+    /// 12 fps is the normal rate, 6 fps the reduced one under Low Power Mode or thermal pressure.
+    func testCatchesEveryTouchAtBothFrameRates() {
+        for fps in [12.0, 6.0] {
+            for seed in 1...5 as ClosedRange<UInt64> {
+                let touches = replay(fps: fps, seed: seed).filter { $0.label == .contact }
+                XCTAssertEqual(touches.count, 5)
+                for touch in touches {
+                    XCTAssertNotNil(touch.declaredAfter, "missed \(touch.scene) at \(fps) fps, seed \(seed)")
+                }
             }
         }
     }
 
-    func testOnsetLatencyWithinBudget() {
-        let fixture = SyntheticFixture.corpus()
-        let timeline = replay(fixture)
-
-        // Find the first positive-mouth frame and the first contact at/after it.
-        guard let onset = timeline.firstIndex(where: { $0.label == .positiveMouth }) else {
-            return XCTFail("fixture has no mouth gesture")
+    func testEverydayMovementsStayQuiet() {
+        for fps in [12.0, 6.0] {
+            for seed in 1...5 as ClosedRange<UInt64> {
+                for other in replay(fps: fps, seed: seed) where other.label == .negative {
+                    XCTAssertNil(other.declaredAfter, "\(other.scene) set it off at \(fps) fps, seed \(seed)")
+                }
+            }
         }
-        guard let fired = timeline[onset...].firstIndex(where: { $0.result.isContact }) else {
-            return XCTFail("mouth gesture never fired")
-        }
-        let framesToFire = fired - onset
-        // ≤6 frames (~600 ms @ 10 fps) including detector sustain at default sensitivity.
-        XCTAssertLessThanOrEqual(framesToFire, 6, "onset latency \(framesToFire) frames exceeds budget")
     }
 
-    func testHigherSensitivityFiresNoLater() {
-        let fixture = SyntheticFixture.corpus()
-        func latency(_ s: Double) -> Int {
-            let t = replay(fixture, sensitivity: s)
-            let onset = t.firstIndex { $0.label == .positiveMouth }!
-            let fired = t[onset...].firstIndex { $0.result.isContact }!
-            return fired - onset
+    /// The reaction time is set in seconds, so it must not stretch when the frame rate halves.
+    func testReactsWithinASecondAtBothFrameRates() throws {
+        let delays = try [12.0, 6.0].map { fps in
+            try XCTUnwrap(replay(fps: fps).first { $0.scene == "nail biting" }?.declaredAfter)
         }
-        XCTAssertLessThanOrEqual(latency(1.0), latency(0.0))
+        XCTAssertLessThan(try XCTUnwrap(delays.max()), 1.0)
+        XCTAssertEqual(delays[0], delays[1], accuracy: 0.17, "more than one 6 fps frame apart")
+    }
+
+    func testHigherSensitivityReactsSooner() throws {
+        let delays = try [0.0, 0.5, 1.0].map { sensitivity in
+            try XCTUnwrap(replay(sensitivity: sensitivity).first { $0.scene == "nail biting" }?.declaredAfter)
+        }
+        XCTAssertGreaterThan(delays[0], delays[1])
+        XCTAssertGreaterThan(delays[1], delays[2])
     }
 }

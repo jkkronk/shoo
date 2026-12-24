@@ -1,6 +1,6 @@
 import Foundation
 
-/// A tiny, local-only tally of how many reminders fired per day, for a future stats view.
+/// A tiny, local-only tally of how many reminders fired per day, shown in the menu.
 ///
 /// Counts only — no timestamps-of-day, no images — consistent with `docs/PRIVACY.md`.
 /// Keyed by `"yyyy-MM-dd"` in the user-local calendar at record time.
@@ -64,15 +64,22 @@ final class CatchStatsStore {
         load().countsByDay[dayKey(for: date)] ?? 0
     }
 
-    /// The last 7 days (oldest → newest), each as a `(day:, count:)` pair, including zeros.
-    func last7Days() -> [(day: String, count: Int)] {
+    /// One day's tally.
+    struct Day: Identifiable, Equatable {
+        /// Start of the day in the user-local calendar.
+        let date: Date
+        let reminders: Int
+        var id: Date { date }
+    }
+
+    /// The last 7 days (oldest → newest), including days without reminders.
+    func last7Days() -> [Day] {
         let stats = load()
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: clock())
-        return (0..<7).reversed().compactMap { offset -> (day: String, count: Int)? in
+        return (0..<7).reversed().compactMap { offset -> Day? in
             guard let date = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let key = dayKey(for: date)
-            return (day: key, count: stats.countsByDay[key] ?? 0)
+            return Day(date: date, reminders: stats.countsByDay[dayKey(for: date)] ?? 0)
         }
     }
 

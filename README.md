@@ -1,17 +1,24 @@
-# Shoo
+<h1>
+  <a href="https://jkkronk.github.io/shoo/"><img src="art/readme/hero.svg" width="100%" alt="Shoo: please don’t touch the face. The two Os are eyes above a nose and red lips, watching a blue hand creep in from the corner."></a>
+</h1>
 
-A macOS menu-bar app that watches you through the webcam and gently tells you to **stop** when you bring your hands to your face — nail-biting, nose-poking, and other unconscious habits.
+Shoo is a macOS menu-bar app that watches through your webcam and tells you to **stop** when your fingers reach your mouth or nose: nail-biting, nose-poking and other unconscious habits.
 
-All image processing happens **on-device** using Apple's Vision framework. No video, frames, or data ever leave your Mac.
+It all happens **on your Mac**, using Apple's Vision framework. No video, frames or data ever leave it.
 
-<p align="center">
-  <img src="art/AppIcon-1024.png" alt="Shoo app icon: a blue raised hand" width="112">
-</p>
-<p align="center">
-  <img src="art/readme-hero.png" alt="Shoo reminder overlay on a Mac desktop: a blue hand symbol, the headline “Gotcha!”, the line “Step away from the face.”, Snooze and Dismiss buttons, and a webcam thumbnail of someone biting their nails in the corner" width="720">
-</p>
+**[Mac App Store](https://apps.apple.com/app/id6822772523)** · [Website](https://jkkronk.github.io/shoo/) · [Privacy policy](https://jkkronk.github.io/shoo/privacy.html) · [Support](https://jkkronk.github.io/shoo/support.html)
+
+## What counts
+
+<p><img src="art/readme/gallery.svg" width="100%" alt="Three framed pictures with a verdict under each. A woman biting four fingernails: Busted! The Scream, hands on both cheeks: Not a word. The Thinker, chin resting on a hand: Carry on."></p>
+
+Shoo minds two things: your mouth and your nose. Fingers in either get a reminder. Hands on your cheeks are fine, and it knows a resting chin and mostly lets it be.
 
 ## How it works
+
+<p><img src="art/readme/detector.svg" width="100%" alt="On the left, what Shoo sees: the outline of a face with boxes around the nose and mouth, and a hand drawn as connected dots reaching the mouth, whose box has turned red. On the right, the reminder that follows: Gotcha! Step away from the face. Snooze or Dismiss."></p>
+
+Up to twelve times a second, Shoo finds your face and hands, measures how far your fingertips are from your mouth and nose, and throws the picture away. If they linger, a reminder appears.
 
 ```
 Camera (AVCaptureSession)
@@ -27,8 +34,6 @@ The menu-bar UI lets you enable/disable watching, tune sensitivity and cooldown,
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/PRIVACY.md`](docs/PRIVACY.md) for details.
 
-**Website:** <https://jkkronk.github.io/shoo/> — the [privacy policy](https://jkkronk.github.io/shoo/privacy.html) and [support page](https://jkkronk.github.io/shoo/support.html) are hosted there (source in [`site/`](site/)).
-
 ## Requirements
 
 - macOS 14.0 or later
@@ -36,6 +41,8 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/PRIVACY.md`](docs/
 - A built-in or external webcam
 
 ## Download
+
+<a href="https://apps.apple.com/app/id6822772523"><img src="art/readme/keyboard.svg" width="100%" alt="Get Shoo, free, on the Mac App Store. Two blue hands rest on a keyboard, where hands belong."></a>
 
 **[Get Shoo free on the Mac App Store](https://apps.apple.com/app/id6822772523)** (listed as *Shoo: Hands Off Your Face*).
 That's the easiest way: it's signed, reviewed by Apple, and updates automatically.
@@ -94,6 +101,7 @@ ShooTests/       Unit tests for the pure detection logic
 project.yml      XcodeGen spec (source of truth for the Xcode project)
 scripts/         bootstrap / tooling
 docs/            Architecture & privacy notes
+art/             App icon master & README artwork
 site/            Static marketing site, privacy policy & support page (GitHub Pages)
 ```
 
@@ -107,8 +115,17 @@ Open issues and improvements are tracked in [`docs/AUDIT.md`](docs/AUDIT.md).
 
 ## Privacy
 
+<p><img src="art/readme/signs.svg" width="100%" alt="Four round signs: no camera, no telephone, no guest book, and a blue face with wide open eyes."></p>
+
+- **No photography.** No pictures, video or sound are ever saved. Each frame is looked at in memory and dropped.
+- **No phone calls.** Shoo has no network permission, so macOS won't let it send anything to anyone.
+- **No guest book.** No account, no email, no analytics. Your settings and a daily count stay in the app's own folder.
+- **Do look closely.** The source is all here, with no third-party code in it.
+
 Shoo is camera-only and offline by design. It never records, stores, or transmits imagery. See the hosted [privacy policy](https://jkkronk.github.io/shoo/privacy.html) or [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
 ## License
 
 Shoo is released under the [MIT License](LICENSE).
+
+Shoo is a product of Milly Lab.

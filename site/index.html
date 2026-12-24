@@ -3,269 +3,321 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Shoo — Hands off your face</title>
-  <meta name="description" content="Shoo is a free, open-source macOS menu-bar app that notices when your hand reaches your face and gently reminds you to stop. Available on the Mac App Store. Everything runs on-device. Nothing leaves your Mac.">
+  <title>Shoo — Please don’t touch the face</title>
+  <meta name="description" content="Shoo is a free, open-source Mac app that watches through your webcam and speaks up when your fingers get to your mouth or nose. Everything runs on your Mac. Nothing leaves it.">
   <meta name="apple-itunes-app" content="app-id=6822772523">
+  <meta name="theme-color" content="#ffa3bd">
+  <link rel="canonical" href="https://jkkronk.github.io/shoo/">
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/dela-gothic-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script type="module" src="shoo.js"></script>
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Shoo — Hands off your face">
-  <meta property="og:description" content="A private, on-device macOS reminder for nail-biting, nose-touching and other hand-to-face habits.">
+  <meta property="og:site_name" content="Shoo">
+  <meta property="og:title" content="Shoo — Please don’t touch the face">
+  <meta property="og:description" content="A free Mac app that catches you biting your nails or poking your nose, and says so. Runs on your Mac. Nothing leaves it.">
   <meta property="og:image" content="https://jkkronk.github.io/shoo/assets/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Shoo: Hands off your face. A Mac menu-bar app that catches you biting your nails or touching your face. Free on the Mac App Store.">
+  <meta property="og:image:alt" content="The word SHOO, its two Os drawn as eyes above a nose and red lips, watching a blue hand reach for the mouth. Please don’t touch the face.">
   <meta property="og:url" content="https://jkkronk.github.io/shoo/">
   <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <linearGradient id="handGrad" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="94">
-      <stop offset="0" stop-color="#4aa0f8"/>
-      <stop offset="1" stop-color="#1f5fe0"/>
-    </linearGradient>
-    <symbol id="hand" viewBox="0 0 100 100">
-      <g fill="url(#handGrad)">
-        <rect x="14" y="34" width="12" height="40" rx="6"/>
-        <rect x="28" y="22" width="12" height="52" rx="6"/>
-        <rect x="42" y="16" width="12" height="58" rx="6"/>
-        <rect x="56" y="24" width="12" height="50" rx="6"/>
-        <rect x="56" y="49" width="14" height="31" rx="7" transform="rotate(54 63 80)"/>
-        <path d="M14 56 H68 V72 C68 86 56 94 41 94 C26 94 14 86 14 72 Z"/>
-      </g>
-    </symbol>
-    <symbol id="check" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.18"/>
-      <path d="M7.5 12.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    </symbol>
-  </defs>
+<svg class="defs" width="0" height="0" aria-hidden="true">
+  <symbol id="hand" viewBox="0 0 24 24">
+    <path d="M5 10.5h11.4v5.2a5.7 5.7 0 0 1-11.4 0z"/>
+    <path d="M6.6 12 5.6 7M9.4 11.5 9 4.4M12.3 11.5l.2-7.7M15.1 12l.9-6.4M14.6 17l4.9-4.6" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
+  </symbol>
 </svg>
 
-<header class="site-header">
-  <div class="wrap">
-    <a class="brand" href="./">
-      <img src="assets/favicon.png" alt="" width="24" height="24">
-      Shoo
-    </a>
-    <nav class="nav" aria-label="Primary">
-      <a href="#features" class="hide-sm">Features</a>
-      <a href="#privacy" class="hide-sm">Privacy</a>
-      <a href="support.html">Support</a>
-      <a href="https://github.com/jkkronk/shoo">GitHub</a>
-      <a class="btn btn-primary btn-sm" href="https://apps.apple.com/app/id6822772523">Download</a>
-    </nav>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="maker" href="#made-by">Milly Lab</a>
+  <nav aria-label="Primary">
+    <a class="wide" href="#gallery">Gallery</a>
+    <a class="wide" href="#how">How it decides</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="https://github.com/jkkronk/shoo">GitHub</a>
+  </nav>
+  <div class="status" hidden>
+    <button id="status" type="button" aria-expanded="false" aria-controls="menu" aria-label="Shoo menu">
+      <svg class="hand" viewBox="0 0 24 24" aria-hidden="true"><use href="#hand"/><path class="off" d="M3 4 21 21"/></svg>
+    </button>
+    <time id="clock" class="wide" aria-hidden="true"></time>
+    <div id="menu" class="menu" hidden>
+      <p class="menu-head"><i id="dot"></i><span><b>Shoo</b><small id="state">Watching</small></span></p>
+      <label class="menu-row" id="watch-row">Watch for face-touching <input id="watch" type="checkbox" role="switch" checked></label>
+      <div id="snoozes" class="menu-snooze">
+        <span id="snooze-label">Snooze</span>
+        <div role="group" aria-labelledby="snooze-label">
+          <button type="button" data-min="15">15 min</button><button type="button" data-min="30">30 min</button><button type="button" data-min="60">1 hour</button>
+        </div>
+      </div>
+      <button id="resume" class="menu-item" type="button" hidden>Resume now</button>
+      <p id="today" class="menu-count" hidden></p>
+      <hr>
+      <a class="menu-item" href="#how">Settings…<kbd>⌘,</kbd></a>
+      <button id="quit" class="menu-item" type="button">Quit Shoo<kbd>⌘Q</kbd></button>
+    </div>
   </div>
 </header>
 
-<main>
+<main id="main">
 
-  <div class="wrap">
-    <section class="hero">
-      <a class="pill" href="https://apps.apple.com/app/id6822772523">
-        <span class="tag">New</span>
-        Shoo 1.0 is on the Mac App Store
-      </a>
-      <h1>Hands off<br><span class="dim">your face.</span></h1>
-      <p class="lead">
-        A tiny menu-bar app that watches through your webcam and catches your hand
-        before it reaches your mouth or nose. On-device, open source, nothing leaves your Mac.
-      </p>
-      <div class="cta-row">
-        <a class="btn btn-primary btn-lg" href="https://apps.apple.com/app/id6822772523">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Download on the Mac App Store
-        </a>
-        <a class="btn btn-secondary btn-lg" href="https://github.com/jkkronk/shoo">View on GitHub</a>
-      </div>
-      <p class="fineprint"><span>macOS 14+</span><span>Free</span><span>MIT licensed</span><span>No account</span></p>
-    </section>
-
-    <div class="stage">
-      <div class="window" aria-label="Illustration of the Shoo reminder overlay on a Mac desktop">
-        <div class="menubar" aria-hidden="true">
-          <div class="left"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span></div>
-          <div class="right"><span class="live"></span><svg class="hand"><use href="#hand"/></svg><span>Tue 14:32</span></div>
-        </div>
-        <div class="desktop">
-          <div class="overlay" role="img" aria-label="Reminder overlay saying Gotcha! Step away from the face, with Snooze and Dismiss buttons">
-            <div class="hand-badge"><svg aria-hidden="true"><use href="#hand"/></svg></div>
-            <h3>Gotcha!</h3>
-            <p>Step away from the face.</p>
-            <div class="buttons"><span>Snooze</span><span class="primary">Dismiss</span></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="stats" aria-label="Key facts">
-        <div><b>100%</b><span>processed on-device</span></div>
-        <div><b>0 B</b><span>sent over the network</span></div>
-        <div><b>1</b><span>entitlement: the camera</span></div>
-        <div><b>MIT</b><span>open-source license</span></div>
-      </div>
+  <section class="hero" id="top">
+    <div class="word" role="img" aria-label="Shoo">
+      <svg class="s" viewBox="40 0 844 756" preserveAspectRatio="none"><path class="ink" transform="matrix(1 0 0 -1 0 746)" d="M140 283Q211 242 305.0 219.0Q399 196 480 196Q563 196 597.0 210.5Q631 225 631 242Q631 303 445 303Q241 303 149.0 345.5Q57 388 57 483Q57 618 169.0 682.0Q281 746 460 746Q564 746 673.5 719.5Q783 693 871 647Q842 581 810 486Q804 466 800 456Q749 497 646.0 524.5Q543 552 464 552Q369 552 336.0 539.5Q303 527 303 503Q303 479 348.5 464.5Q394 450 480 450Q692 450 788.0 401.5Q884 353 884 253Q884 113 782.0 51.5Q680 -10 473 -10Q362 -10 247.0 14.5Q132 39 40 86Q74 137 96.5 181.0Q119 225 140 283Z"/></svg>
+      <svg class="h" viewBox="40 0 838 726" preserveAspectRatio="none"><path class="ink" transform="matrix(1 0 0 -1 0 726)" d="M878 726Q871 557 871 363Q871 169 878 0H643V272H275V0H40Q48 194 48 363Q48 532 40 726H275V454H643V726Z"/></svg>
+      <svg class="eye" viewBox="0 0 200 200"><defs><clipPath id="eye-white"><circle cx="100" cy="100" r="70"/></clipPath></defs>
+        <g clip-path="url(#eye-white)">
+          <circle class="white" cx="100" cy="100" r="70"/>
+          <g class="pupil" transform="translate(-10 18)"><circle class="ink" cx="100" cy="100" r="31"/><circle class="white" cx="110" cy="89" r="8"/></g>
+          <rect class="low skin-fill" x="30" y="170" width="140" height="70"/>
+          <g class="lid" transform="translate(0 -109)"><rect class="skin-fill" x="30" y="-40" width="140" height="205"/><rect class="ink" x="30" y="158" width="140" height="13"/></g>
+        </g>
+        <circle class="iris" cx="100" cy="100" r="80"/>
+      </svg>
+      <svg class="eye" viewBox="0 0 200 200">
+        <g clip-path="url(#eye-white)">
+          <circle class="white" cx="100" cy="100" r="70"/>
+          <g class="pupil" transform="translate(-10 18)"><circle class="ink" cx="100" cy="100" r="31"/><circle class="white" cx="110" cy="89" r="8"/></g>
+          <rect class="low skin-fill" x="30" y="170" width="140" height="70"/>
+          <g class="lid" transform="translate(0 -109)"><rect class="skin-fill" x="30" y="-40" width="140" height="205"/><rect class="ink" x="30" y="158" width="140" height="13"/></g>
+        </g>
+        <circle class="iris" cx="100" cy="100" r="80"/>
+      </svg>
     </div>
-  </div>
-
-  <div class="wrap">
-    <section id="features">
-      <span class="kicker">Features</span>
-      <h2 class="section-title">A nudge, not a nag.</h2>
-      <p class="section-sub">
-        Nail-biting, lip-biting, nose-poking. Most of it happens without you noticing.
-        Shoo just helps you notice, then gets out of the way.
+    <div class="face" id="face" aria-hidden="true">
+      <svg class="nose" viewBox="0 0 120 170"><path d="M74 -6C70 44 22 88 18 118C15 146 48 156 84 140"/></svg>
+      <svg class="mouth" viewBox="0 0 240 160">
+        <defs><clipPath id="lips-gap"><path class="gap-path" d="M30 68C70 72 100 78 120 78S170 72 210 68C176 82 150 84 120 84S64 82 30 68Z"/></clipPath></defs>
+        <path class="lips red" d="M16 68C46 50 64 34 86 34C102 34 108 46 120 47C132 46 138 34 154 34C176 34 194 50 224 68C198 120 160 126 120 126S42 120 16 68Z"/>
+        <path class="gap-path ink" d="M30 68C70 72 100 78 120 78S170 72 210 68C176 82 150 84 120 84S64 82 30 68Z"/>
+        <g clip-path="url(#lips-gap)"><rect class="teeth white" x="40" y="60" width="160" height="0" rx="6"/></g>
+      </svg>
+    </div>
+    <div class="copy">
+      <h1>Please don’t touch the face.</h1>
+      <p class="lede">Shoo is a free Mac app that watches through your webcam and speaks up when your fingers get to your mouth or nose. It all happens on your Mac, and nothing leaves it.</p>
+      <p class="actions">
+        <a class="btn" href="https://apps.apple.com/app/id6822772523">Get it on the Mac App Store</a>
+        <button class="dare" id="dare" type="button" hidden>Go on, touch the face</button>
       </p>
-      <div class="bento">
-        <div class="span-2">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
-          <h3>Real hand-to-face detection</h3>
-          <p>Apple's Vision framework finds your face and both hands in every frame. Shoo measures fingertip distance to your mouth and nose, then applies temporal smoothing and hysteresis so a passing gesture doesn't set it off. A chin resting on your hand is tolerated. A finger at your lips is not.</p>
-        </div>
-        <div>
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-          <h3>Private by design</h3>
-          <p>No account, no analytics, no network entitlement. Sandboxed with camera access only.</p>
-        </div>
-        <div>
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="4" rx="1"/><path d="M6 12h.01"/><path d="M10 12h8"/><path d="M6 16h.01"/><path d="M10 16h6"/></svg></div>
-          <h3>Lives in the menu bar</h3>
-          <p>One click to start or pause. Snooze for 15, 30 or 60 minutes. See today's count at a glance.</p>
-        </div>
-        <div class="span-2">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg></div>
-          <h3>Tune it to you</h3>
-          <p>Set how eager it is, how long it waits between reminders and how long the overlay stays. Preview the reminder from Settings any time, no face-touching required.</p>
-        </div>
-        <div class="span-2">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
-          <h3>Reminders your way</h3>
-          <p>The overlay is the default and the snapshot shows you what it saw. Add a sound or a macOS notification, show it on every display, dismiss with a click. The overlay is hidden from screen sharing.</p>
-        </div>
-        <div>
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18 22 12 16 6"/><path d="M8 6 2 12l6 6"/></svg></div>
-          <h3>Open source</h3>
-          <p>Swift, SwiftUI and Vision. No third-party code. Read every line before trusting it with your camera.</p>
-        </div>
-      </div>
-    </section>
-  </div>
+      <p class="fine">Free, for macOS 14 or later.</p>
+    </div>
+    <svg class="arm" id="arm" aria-hidden="true"></svg>
+  </section>
 
-  <div class="wrap">
-    <section id="how">
-      <span class="kicker">How it works</span>
-      <h2 class="section-title">Up and running in a minute.</h2>
-      <p class="section-sub">No sign-up. Onboarding is four short screens.</p>
-      <div class="steps">
-        <div class="step">
-          <h3>Download</h3>
-          <p>Get Shoo free from the Mac App Store. It installs like any other app.</p>
-        </div>
-        <div class="step">
-          <h3>Allow the camera</h3>
-          <p>macOS asks once. Shoo only uses the camera while watching is on, and the green light tells you when.</p>
-        </div>
-        <div class="step">
-          <h3>Start watching</h3>
-          <p>Click the hand in your menu bar. Shoo checks each frame on-device and discards it.</p>
-        </div>
-        <div class="step">
-          <h3>Get caught</h3>
-          <p>Hand reaches face, overlay pops up. Pull back and it fades on its own.</p>
-        </div>
-      </div>
-    </section>
-  </div>
+  <section class="gallery" id="gallery">
+    <header>
+      <h2>Hands in art, reviewed</h2>
+      <p>Shoo minds two things: your mouth and your nose. Everything else you do with your hands is between you and them. Here is what it makes of some well-known cases.</p>
+    </header>
 
-  <div class="wrap">
-    <section id="privacy" style="padding-top:0">
+    <figure class="deadline">
+      <img src="assets/gallery/deadline.svg" width="520" height="520" alt="A woman with a dark bob stares down at a screen, four blue fingers in her mouth.">
+      <figcaption><cite>Deadline</cite> House collection, most weekdays. Four fingernails, one mouth, a meeting in ten minutes. <strong class="caught">Busted!</strong></figcaption>
+    </figure>
+
+    <figure class="mona">
+      <img src="assets/gallery/mona-lisa.svg" loading="lazy" width="420" height="560" alt="The Mona Lisa, redrawn in flat colour, blue hands folded in her lap.">
+      <figcaption><cite>Mona Lisa</cite> After Leonardo. Hands in lap for five hundred years. A model visitor. <strong>Not a word.</strong></figcaption>
+    </figure>
+
+    <figure class="scream">
+      <img src="assets/gallery/scream.svg" loading="lazy" width="420" height="540" alt="The Scream, redrawn in flat colour, blue hands pressed to both cheeks.">
+      <figcaption><cite>The Scream</cite> After Munch. Both hands on the cheeks. Dramatic, but nowhere near the mouth. <strong>Not a word.</strong></figcaption>
+    </figure>
+
+    <figure class="light">
+      <img src="assets/gallery/red-light.svg" loading="lazy" width="640" height="480" alt="A driver waits at a red light, looking away, one blue finger up his nose.">
+      <figcaption><cite>Red light</cite> House collection. One finger, one nostril, thirty seconds to spare. The car has windows. <strong class="caught">Spotted!</strong></figcaption>
+    </figure>
+
+    <figure class="thinker">
+      <img src="assets/gallery/thinker.svg" loading="lazy" width="520" height="560" alt="The Thinker, redrawn in flat colour, chin resting on a blue hand.">
+      <figcaption><cite>The Thinker</cite> After Rodin. Chin on hand. Shoo knows a resting chin and mostly lets it be. A fingertip on the lips is another matter. <strong>Carry on.</strong></figcaption>
+    </figure>
+
+    <figure class="you">
+      <div class="empty"><p>Where is your hand right now?</p></div>
+      <figcaption><cite>You, reading this</cite> On loan. Most of it happens without you noticing. That is the whole reason for the app.</figcaption>
+    </figure>
+  </section>
+
+  <section class="lines" id="lines">
+    <header>
+      <h2>Fifty ways to say no</h2>
+      <p>One at random each time, so it never turns into wallpaper. <button id="say" type="button" hidden>Say one</button></p>
+    </header>
+    <ul>
+      <li>Nope, not today.</li>
+      <li>Your face is fine, leave it alone.</li>
+      <li>Caught you red-handed.</li>
+      <li>Step away from the face.</li>
+      <li>That’s a no from your face.</li>
+      <li>Mitts off, friend.</li>
+      <li>Face is closed for business.</li>
+      <li>Did the face do something to you?</li>
+      <li>Hand. Down. Now.</li>
+      <li>Resist the urge, champ.</li>
+      <li>Your nails called. They want a break.</li>
+      <li>Not a snack.</li>
+      <li>Personal space — even for your own face.</li>
+      <li>We talked about this.</li>
+      <li>Busted.</li>
+      <li>The face says: hands off.</li>
+      <li>Easy there, fidget fingers.</li>
+      <li>Abort the mission.</li>
+      <li>Put the hand back.</li>
+      <li>This is your face speaking. Stop.</li>
+      <li>Nuh-uh.</li>
+      <li>Keep those paws to yourself.</li>
+      <li>Face touching: denied.</li>
+      <li>You good? Hand’s getting awfully close.</li>
+      <li>Not the nails again.</li>
+      <li>Retreat!</li>
+      <li>Hands belong on the keyboard.</li>
+      <li>Spotted you.</li>
+      <li>Your skin will thank you later.</li>
+      <li>Cease and desist.</li>
+      <li>Face is not a stress ball.</li>
+      <li>Down, fingers, down.</li>
+      <li>I saw that.</li>
+      <li>Leave the poor face alone.</li>
+      <li>Hand check failed.</li>
+      <li>Pull it back, you’ve got this.</li>
+      <li>Nope nope nope.</li>
+      <li>The face has had enough.</li>
+      <li>Quit it, you legend.</li>
+      <li>Drop the hand.</li>
+      <li>No nibbling.</li>
+      <li>Your future self is watching.</li>
+      <li>Hands: redirect.</li>
+      <li>That itch can wait.</li>
+      <li>Faces are for looking, not poking.</li>
+      <li>Hold up, partner.</li>
+      <li>Hand-to-face ratio too high.</li>
+      <li>Be strong. Hands down.</li>
+      <li>Not on my watch.</li>
+      <li>Give the face a day off.</li>
+    </ul>
+  </section>
+
+  <section class="how" id="how">
+    <header>
+      <h2>This is all it sees</h2>
+      <p>The outline of a face, a box around the mouth, a box around the nose, and your hand as twenty-one dots. Up to twelve times a second Shoo measures how far the fingertips are from the boxes, makes up its mind, and throws the picture away.</p>
+    </header>
+    <div class="lab">
+      <svg id="xray" viewBox="0 0 960 540" role="img" aria-label="A line drawing of a face with dashed boxes around the nose and mouth, and a hand drawn as 21 connected dots.">
+        <g class="contour">
+          <path d="M300 214C300 96 352 40 430 40S560 96 560 214C560 372 502 486 430 486S300 372 300 214Z"/>
+          <circle cx="374" cy="190" r="34"/><circle cx="486" cy="190" r="34"/><circle class="dot" cx="374" cy="190" r="10"/><circle class="dot" cx="486" cy="190" r="10"/>
+          <path d="M432 206C430 236 402 262 400 284C398 304 420 310 446 302"/>
+          <path d="M366 376C384 362 398 354 410 354C420 354 424 360 430 361C436 360 440 354 450 354C462 354 476 362 494 376C478 406 456 410 430 410S382 406 366 376ZM372 377C400 381 416 384 430 384S460 381 488 377"/>
+        </g>
+        <rect class="reach" id="reach-nose"/><rect class="reach" id="reach-mouth"/>
+        <rect class="box" id="box-nose" x="392" y="210" width="62" height="100"/><rect class="box" id="box-mouth" x="364" y="352" width="132" height="60"/>
+        <path class="lead" id="lead-nose"/><path class="lead" id="lead-mouth"/><text x="180" y="266">nose</text><text x="180" y="388">mouth</text>
+        <g id="skeleton"></g>
+      </svg>
       <div class="panel">
-        <div>
-          <span class="kicker">Privacy</span>
-          <h2 class="section-title">Your webcam. Your Mac. Full stop.</h2>
-          <p class="section-sub">
-            A camera app has to earn trust. Shoo does it by doing less: no recording,
-            no uploading, no cloud, no code it doesn't need.
-          </p>
-          <ul class="checklist">
-            <li><svg><use href="#check"/></svg><div><strong>Nothing leaves your Mac</strong><span>No network entitlement. It cannot send data anywhere, even by mistake.</span></div></li>
-            <li><svg><use href="#check"/></svg><div><strong>Frames are processed, then discarded</strong><span>Face and hand positions live in memory for one frame.</span></div></li>
-            <li><svg><use href="#check"/></svg><div><strong>No video or audio is ever recorded</strong><span>The optional snapshot exists only while the overlay is on screen.</span></div></li>
-            <li><svg><use href="#check"/></svg><div><strong>No analytics, tracking or accounts</strong><span>Settings and a daily count are stored locally. That's the full list.</span></div></li>
-          </ul>
-          <a class="btn btn-secondary" href="privacy.html">Read the privacy policy</a>
-        </div>
-        <div class="pipeline" aria-label="On-device processing pipeline">
-          <div class="head"><i></i><i></i><i></i><span>pipeline.swift</span></div>
-          <div class="pipe"><em>01</em><b>Camera</b><span>frame → downscaled private buffer</span></div>
-          <div class="pipe"><em>02</em><b>Vision</b><span>face landmarks + 21 hand joints</span></div>
-          <div class="pipe"><em>03</em><b>Proximity</b><span>fingertip ↔ mouth / nose distance</span></div>
-          <div class="pipe"><em>04</em><b>Smoothing</b><span>hysteresis, debounce, cooldown</span></div>
-          <div class="pipe"><em>05</em><b>Reminder</b><span>overlay shown, frame released</span></div>
-          <div class="pipe"><em>06</em><b class="ok">Network</b><span class="ok">none — entitlement absent</span></div>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <div class="wrap">
-    <section id="faq" class="center">
-      <span class="kicker">FAQ</span>
-      <h2 class="section-title">Questions</h2>
-      <p class="section-sub">Short answers here. Longer ones on the <a href="support.html" style="color:var(--text);text-decoration:underline">support page</a>.</p>
-      <div class="faq" style="text-align:left">
-        <details>
-          <summary>Does Shoo record me?</summary>
-          <p>No. It never writes video, audio or images to disk, and it has no way to upload anything. Each frame is analysed in memory and thrown away.</p>
-        </details>
-        <details>
-          <summary>Why is my camera light on?</summary>
-          <p>Because Shoo is watching. The light is on whenever watching is enabled, and off when you pause or quit. That's how macOS works, and it means you always know.</p>
-        </details>
-        <details>
-          <summary>What does it detect?</summary>
-          <p>Hands near the mouth and nose: nail-biting, lip-biting, nose-touching and similar. It doesn't try to detect hair-pulling or skin-picking elsewhere on the face.</p>
-        </details>
-        <details>
-          <summary>Is this a medical product?</summary>
-          <p>No. Shoo is a reminder tool. It doesn't diagnose or treat anything. If a habit is causing you distress, please talk to a healthcare professional.</p>
-        </details>
-        <details>
-          <summary>Does it slow down my Mac?</summary>
-          <p>Shoo caps the frame rate and downscales each frame before analysis, so it stays light. You can pause it any time from the menu bar.</p>
-        </details>
-        <details>
-          <summary>Where do I get it?</summary>
-          <p>From the <a href="https://apps.apple.com/app/id6822772523">Mac App Store</a>, free. Prefer open source all the way down? Build it from the <a href="https://github.com/jkkronk/shoo">source on GitHub</a>, or grab the unsigned zip from <a href="https://github.com/jkkronk/shoo/releases">GitHub Releases</a>. Install only one of them.</p>
-        </details>
-      </div>
-    </section>
-  </div>
-
-  <div class="cta-final">
-    <div class="wrap">
-      <h2>Give your face a day off.</h2>
-      <p>Free on the Mac App Store, open source on GitHub, and nothing ever leaves your Mac.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary btn-lg" href="https://apps.apple.com/app/id6822772523">Download on the Mac App Store</a>
-        <a class="btn btn-secondary btn-lg" href="https://github.com/jkkronk/shoo">Star on GitHub</a>
+        <p class="verdict" id="verdict" aria-live="off">Move your hand over the drawing.</p>
+        <div class="meter" aria-hidden="true"><i id="level"></i><b id="mark"></b></div>
+        <p class="meter-key" aria-hidden="true"><span>Far away</span><span id="mark-text">Reminder</span></p>
+        <label for="sensitivity">Sensitivity</label>
+        <input id="sensitivity" type="range" min="0" max="100" value="50" step="1">
+        <p class="ends"><span>Relaxed</span><span>Eager</span></p>
+        <p class="effect" id="effect">Six frames in a row before it speaks, about half a second.</p>
       </div>
     </div>
-  </div>
+    <p class="fine">This is the app’s own scoring, sensitivity setting included, with your pointer standing in for the webcam. Passing gestures don’t set it off. Lingering does.</p>
+  </section>
+
+  <section class="rules" id="rules">
+    <header>
+      <h2>House rules for the camera</h2>
+      <p>A webcam app should have to explain itself. Shoo’s explanation is short, because there is very little it’s able to do.</p>
+    </header>
+    <ul class="signs">
+      <li>
+        <svg viewBox="0 0 240 240" aria-hidden="true"><circle class="disc" cx="120" cy="120" r="106"/>
+          <g><path class="ink" d="M52 92a12 12 0 0 1 12-12h26l10-16h40l10 16h26a12 12 0 0 1 12 12v66a12 12 0 0 1-12 12H64a12 12 0 0 1-12-12z"/><circle class="white" cx="120" cy="124" r="33"/><circle class="ink" cx="120" cy="124" r="22"/><circle class="white" cx="128" cy="116" r="6"/>
+          <path class="grip" d="M182 172 196 116M168 180 188 100M52 104l18 8M48 124l22 6M50 144l20 4"/></g>
+          <circle class="ring" cx="120" cy="120" r="106"/><path class="ring" d="M45 45 195 195"/></svg>
+        <h3>No photography</h3>
+        <p>No pictures, video or sound are ever saved. Each frame is looked at in memory and dropped.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 240" aria-hidden="true"><circle class="disc" cx="120" cy="120" r="106"/>
+          <g><path class="handset" d="M84 78C78 122 116 162 162 158"/><path class="ink" d="M62 82 92 58a8 8 0 0 1 12 2l12 22a8 8 0 0 1-3 11l-22 12z"/><path class="ink" d="M158 178l24-30a8 8 0 0 0-2-12l-22-12a8 8 0 0 0-11 3l-12 22z"/>
+          <path class="grip" d="M60 158 96 138M70 176 110 154M88 188l36-20M66 138l22-18"/></g>
+          <circle class="ring" cx="120" cy="120" r="106"/><path class="ring" d="M45 45 195 195"/></svg>
+        <h3>No phone calls</h3>
+        <p>Shoo has no network permission. macOS won’t let it send anything to us, or to anyone.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 240" aria-hidden="true"><circle class="disc" cx="120" cy="120" r="106"/>
+          <g><path class="ink" d="M48 92c26-12 52-10 72 4 20-14 46-16 72-4v82c-26-12-52-10-72 4-20-14-46-16-72-4z"/><path class="page" d="M60 100c20-7 38-5 54 5v62c-18-9-36-11-54-5zM180 100c-20-7-38-5-54 5v62c18-9 36-11 54-5z"/><path class="scrawl" d="M70 122c10-8 12 8 20 0s8 6 14 2M70 142c12-6 20 4 32 0"/>
+          <path class="pen" d="M140 150 182 78"/><path class="grip" d="M152 132l40 6M160 118l38 4M168 104l30 2"/></g>
+          <circle class="ring" cx="120" cy="120" r="106"/><path class="ring" d="M45 45 195 195"/></svg>
+        <h3>No guest book</h3>
+        <p>No account, no email, no analytics. Your settings and a daily count stay in the app’s own folder.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 240" aria-hidden="true"><circle class="must" cx="120" cy="120" r="117"/>
+          <circle class="white" cx="78" cy="112" r="38"/><circle class="white" cx="162" cy="112" r="38"/><circle class="ink" cx="84" cy="122" r="17"/><circle class="ink" cx="156" cy="122" r="17"/><circle class="white" cx="90" cy="115" r="5"/><circle class="white" cx="162" cy="115" r="5"/>
+          <path class="smile" d="M92 176c18 12 38 12 56 0"/></svg>
+        <h3>Do look closely</h3>
+        <p>The source is <a href="https://github.com/jkkronk/shoo">on GitHub</a>, under the MIT License, with no third-party code in it.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="end" id="get">
+    <h2>Hands belong on the keyboard.</h2>
+    <div class="desk">
+      <div class="keys">
+        <div aria-hidden="true"><i>Q</i><i>W</i><i>E</i><i>R</i><i>T</i><i>Y</i><i>U</i><i>I</i><i>O</i><i>P</i></div>
+        <div aria-hidden="true"><i>A</i><i>S</i><i>D</i><i>F</i><i>G</i><i>H</i><i>J</i><i>K</i><i>L</i></div>
+        <div aria-hidden="true"><i>Z</i><i>X</i><i>C</i><i>V</i><i>B</i><i>N</i><i>M</i></div>
+        <div><a class="space" href="https://apps.apple.com/app/id6822772523" aria-label="Get Shoo, free, on the Mac App Store">Get Shoo, free</a></div>
+      </div>
+      <p class="under">On the Mac App Store, for macOS 14 or later.</p>
+      <!-- Drawn once with drawHand() from scene.js, then mirrored. -->
+      <svg class="hands" viewBox="0 0 1090 430" preserveAspectRatio="xMidYMin meet" aria-hidden="true"><g transform="translate(1090 0) scale(-1 1)"><path class="skin" d="M991.2 588.2L977.5 501.8" stroke-width="113.4"/><path class="sleeve" d="M1010 1100C1023.1 986.5 1036.3 873 991.2 588.2" stroke-width="168.5"/><path class="cuff" d="M991.2 588.2L984.6 546.6" stroke-width="158.8"/><path class="gap" d="M1017 357.8L1020.6 304.5L1023 269L1025 239.4" stroke-width="55.1"/><path class="skin" d="M1017 357.8L1020.6 304.5L1023 269L1025 239.4" stroke-width="43.7"/><rect class="nail" x="-12.2" y="-12.2" width="27.1" height="24.5" rx="11.3" transform="translate(1025 239.4) rotate(-86.1)"/><path class="gap" d="M975.8 346.2L970.3 275.7L966.6 228.7L963.5 189.6" stroke-width="59.9"/><path class="skin" d="M975.8 346.2L970.3 275.7L966.6 228.7L963.5 189.6" stroke-width="48.6"/><rect class="nail" x="-13.6" y="-13.6" width="30.1" height="27.2" rx="12.5" transform="translate(963.5 189.6) rotate(-94.5)"/><path class="gap" d="M931.9 348.3L916.2 273.4L905.8 223.5L897.1 181.9" stroke-width="61.6"/><path class="skin" d="M931.9 348.3L916.2 273.4L905.8 223.5L897.1 181.9" stroke-width="50.2"/><rect class="nail" x="-14" y="-14.1" width="31.1" height="28.1" rx="12.9" transform="translate(897.1 181.9) rotate(-101.8)"/><path class="gap" d="M892.3 367.7L870.4 305L855.9 263.2L843.8 228.3" stroke-width="59.9"/><path class="skin" d="M892.3 367.7L870.4 305L855.9 263.2L843.8 228.3" stroke-width="48.6"/><rect class="nail" x="-13.6" y="-13.6" width="30.1" height="27.2" rx="12.5" transform="translate(843.8 228.3) rotate(-109.2)"/><path class="skin" d="M977.5 501.8L958.1 399.9" stroke-width="171.7"/><path class="gap" d="M915 459.2L860.2 426.4L826.8 399.9L802.1 374.5" stroke-width="66.4"/><path class="skin" d="M915 459.2L860.2 426.4L826.8 399.9L802.1 374.5" stroke-width="55.1"/><rect class="nail" x="-15.4" y="-15.4" width="34.1" height="30.8" rx="14.2" transform="translate(802.1 374.5) rotate(-134.1)"/><path class="skin" d="M946.6 431.2L915 459.2" stroke-width="69.7"/></g><g><path class="skin" d="M991.2 588.2L977.5 501.8" stroke-width="113.4"/><path class="sleeve" d="M1010 1100C1023.1 986.5 1036.3 873 991.2 588.2" stroke-width="168.5"/><path class="cuff" d="M991.2 588.2L984.6 546.6" stroke-width="158.8"/><path class="gap" d="M1017 357.8L1020.6 304.5L1023 269L1025 239.4" stroke-width="55.1"/><path class="skin" d="M1017 357.8L1020.6 304.5L1023 269L1025 239.4" stroke-width="43.7"/><rect class="nail" x="-12.2" y="-12.2" width="27.1" height="24.5" rx="11.3" transform="translate(1025 239.4) rotate(-86.1)"/><path class="gap" d="M975.8 346.2L970.3 275.7L966.6 228.7L963.5 189.6" stroke-width="59.9"/><path class="skin" d="M975.8 346.2L970.3 275.7L966.6 228.7L963.5 189.6" stroke-width="48.6"/><rect class="nail" x="-13.6" y="-13.6" width="30.1" height="27.2" rx="12.5" transform="translate(963.5 189.6) rotate(-94.5)"/><path class="gap" d="M931.9 348.3L916.2 273.4L905.8 223.5L897.1 181.9" stroke-width="61.6"/><path class="skin" d="M931.9 348.3L916.2 273.4L905.8 223.5L897.1 181.9" stroke-width="50.2"/><rect class="nail" x="-14" y="-14.1" width="31.1" height="28.1" rx="12.9" transform="translate(897.1 181.9) rotate(-101.8)"/><path class="gap" d="M892.3 367.7L870.4 305L855.9 263.2L843.8 228.3" stroke-width="59.9"/><path class="skin" d="M892.3 367.7L870.4 305L855.9 263.2L843.8 228.3" stroke-width="48.6"/><rect class="nail" x="-13.6" y="-13.6" width="30.1" height="27.2" rx="12.5" transform="translate(843.8 228.3) rotate(-109.2)"/><path class="skin" d="M977.5 501.8L958.1 399.9" stroke-width="171.7"/><path class="gap" d="M915 459.2L860.2 426.4L826.8 399.9L802.1 374.5" stroke-width="66.4"/><path class="skin" d="M915 459.2L860.2 426.4L826.8 399.9L802.1 374.5" stroke-width="55.1"/><rect class="nail" x="-15.4" y="-15.4" width="34.1" height="30.8" rx="14.2" transform="translate(802.1 374.5) rotate(-134.1)"/><path class="skin" d="M946.6 431.2L915 459.2" stroke-width="69.7"/></g></svg>
+    </div>
+  </section>
 
 </main>
 
-<footer class="site-footer">
-  <div class="wrap">
-    <div>© 2026 Jonatan Kronander · MIT License</div>
-    <nav aria-label="Footer">
-      <a href="privacy.html">Privacy</a>
-      <a href="support.html">Support</a>
-      <a href="https://github.com/jkkronk/shoo">GitHub</a>
-      <a href="https://github.com/jkkronk/shoo/releases">Releases</a>
-    </nav>
-  </div>
+<footer class="foot" id="made-by">
+  <p class="made">Shoo is a product of Milly Lab.</p>
+  <p id="tally" hidden></p>
+  <nav aria-label="Footer">
+    <a href="https://apps.apple.com/app/id6822772523">Mac App Store</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="https://github.com/jkkronk/shoo">GitHub</a>
+    <a href="https://github.com/jkkronk/shoo/releases">Releases</a>
+  </nav>
+  <p class="legal">© 2026 Milly Lab · MIT License</p>
 </footer>
+
+<div class="reminder" id="reminder" role="status" hidden>
+  <div class="shot" id="shot" aria-hidden="true"></div>
+  <svg class="hand" id="shot-hand" viewBox="0 0 24 24" aria-hidden="true"><use href="#hand"/></svg>
+  <p class="headline" id="headline"></p>
+  <p class="message" id="message"></p>
+  <p class="buttons"><button id="snooze" type="button">Snooze</button><button id="dismiss" type="button">Dismiss</button></p>
+</div>
 
 </body>
 </html>

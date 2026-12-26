@@ -1,93 +1,152 @@
 import XCTest
 @testable import Shoo
 
-/// Replays scripted ``FrameScore`` timelines and asserts the emitted ``DetectionResult``
-/// timeline: enter/exit hysteresis, sustain delay, EMA smoothing of spikes, region
-/// arbitration, and decay to `.none` on signal loss.
+/// Replays scripted ``FrameScore`` timelines and asserts when a gesture starts and ends: dwell,
+/// tolerance of dropped frames, hysteresis, smoothing, region arbitration, and gaps.
 final class GestureDetectorTests: XCTestCase {
-    /// A deterministic config: α=1 (no smoothing lag) makes sustain/hysteresis easy to reason about.
-    private func config(
-        enter: Double = 0.6, exit: Double = 0.35,
-        sustain: Int = 3, smoothing: Double = 1.0
-    ) -> DetectorConfig {
-        DetectorConfig(
-            reach: 0.1, enterThreshold: enter, exitThreshold: exit,
-            regionPad: 0.02, minSustainedFrames: sustain, handPointConfidence: 0.3,
-            chinRestPenalty: 0.4, smoothing: smoothing)
+    /// Runs a detector over scripted scores at a fixed frame rate.
+    private struct Player {
+        var detector: GestureDetector
+        var fps: Double
+        var time: TimeInterval = 100
+
+        /// Near-zero smoothing by default, so dwell and hysteresis are easy to reason about.
+        init(dwell: TimeInterval = 0.5, smoothing: TimeInterval = 0.0001, fps: Double = 10) {
+            var config = DetectorConfig.from(sensitivity: 0.5)
+            config.dwell = dwell
+            config.smoothingTime = smoothing
+            config.releaseTime = 0.4
+            detector = GestureDetector(config: config)
+            self.fps = fps
+            _ = detector.ingest(.zero, at: time)
+        }
+
+        /// Feed `seconds` of a constant score; returns the last verdict.
+        @discardableResult
+        mutating func play(mouth: Double = 0, nose: Double = 0, for seconds: TimeInterval) -> DetectionResult {
+            for _ in 0..<Int((seconds * fps).rounded()) {
+                time += 1 / fps
+                _ = detector.ingest(FrameScore(mouthScore: mouth, noseScore: nose), at: time)
+            }
+            return detector.active
+        }
     }
 
-    private func feed(_ detector: inout GestureDetector, mouth: Double, noseScore: Double = 0) -> DetectionResult {
-        detector.ingest(FrameScore(mouthScore: mouth, noseScore: noseScore))
+    func testContactMustLastForTheDwellTime() {
+        var player = Player(dwell: 0.5)
+        XCTAssertEqual(player.play(mouth: 0.9, for: 0.4), .none)
+        XCTAssertEqual(player.play(mouth: 0.9, for: 0.2).region, .mouth)
     }
 
-    func testSustainDelaysGesture() {
-        var d = GestureDetector(config: config(sustain: 3))
-        XCTAssertEqual(feed(&d, mouth: 0.9), .none)  // frame 1
-        XCTAssertEqual(feed(&d, mouth: 0.9), .none)  // frame 2
-        XCTAssertEqual(feed(&d, mouth: 0.9), .mouthContact(confidence: 0.9))  // frame 3
+    func testDwellIsInSecondsNotFrames() {
+        for fps in [6.0, 12, 30] {
+            var player = Player(dwell: 0.6, fps: fps)
+            XCTAssertEqual(player.play(mouth: 0.9, for: 0.5), .none, "at \(fps) fps")
+            XCTAssertTrue(player.play(mouth: 0.9, for: 0.34).isContact, "at \(fps) fps")
+        }
+    }
+
+    func testADroppedFrameDelaysButDoesNotRestartTheDwell() {
+        var player = Player(dwell: 0.5)
+        player.play(mouth: 0.9, for: 0.4)
+        player.play(mouth: 0, for: 0.1)
+        // 0.4 s in contact less the 0.1 s without it leaves 0.2 s to go, not 0.5 s.
+        XCTAssertEqual(player.play(mouth: 0.9, for: 0.1), .none)
+        XCTAssertTrue(player.play(mouth: 0.9, for: 0.2).isContact)
+    }
+
+    func testSeparateBriefTouchesDoNotAddUp() {
+        var player = Player(dwell: 0.5)
+        for _ in 0..<10 {
+            player.play(mouth: 0.9, for: 0.3)
+            XCTAssertEqual(player.play(mouth: 0, for: 0.5), .none)
+        }
     }
 
     func testHysteresisHoldsThroughDip() {
-        var d = GestureDetector(config: config(enter: 0.6, exit: 0.35, sustain: 1))
-        XCTAssertEqual(feed(&d, mouth: 0.8), .mouthContact(confidence: 0.8))
-        // Dips below enter but stays above exit → still active.
-        XCTAssertEqual(feed(&d, mouth: 0.5), .mouthContact(confidence: 0.5))
-        // Drops to/below exit → releases.
-        XCTAssertEqual(feed(&d, mouth: 0.30), .none)
+        var player = Player()
+        XCTAssertTrue(player.play(mouth: 0.8, for: 1).isContact)
+        // Dips below enter but stays above exit → still active, for as long as it lasts.
+        XCTAssertTrue(player.play(mouth: 0.4, for: 5).isContact)
+        // Drops below exit → released, and has to dwell again.
+        XCTAssertEqual(player.play(mouth: 0.3, for: 0.5), .none)
+        XCTAssertEqual(player.play(mouth: 0.8, for: 0.4), .none)
+        XCTAssertTrue(player.play(mouth: 0.8, for: 0.2).isContact)
     }
 
-    func testEMASmoothingKillsSingleFrameSpike() {
-        // α=0.5: a single spike of 1.0 from rest only lifts EMA to 0.5, below enter=0.6.
-        var d = GestureDetector(config: config(enter: 0.6, sustain: 1, smoothing: 0.5))
-        XCTAssertEqual(feed(&d, mouth: 0.0), .none)
-        XCTAssertEqual(feed(&d, mouth: 1.0), .none)  // EMA = 0.5 < 0.6, spike absorbed
-        XCTAssertEqual(feed(&d, mouth: 0.0), .none)
+    /// Losing sight of the hand for a moment must not end one touch and start another.
+    func testABriefDropoutDoesNotEndTheGesture() {
+        var player = Player()
+        XCTAssertTrue(player.play(mouth: 0.8, for: 1).isContact)
+        for _ in 0..<5 {
+            XCTAssertTrue(player.play(mouth: 0, for: 0.3).isContact)
+            XCTAssertTrue(player.play(mouth: 0.8, for: 0.2).isContact)
+        }
+        XCTAssertEqual(player.play(mouth: 0, for: 0.5), .none)
     }
 
-    func testSustainedSignalCrossesThresholdWithSmoothing() {
-        var d = GestureDetector(config: config(enter: 0.6, sustain: 1, smoothing: 0.5))
-        // Sustained 1.0: EMA climbs 0.5, 0.75, ... crosses 0.6 on frame 2.
-        XCTAssertEqual(feed(&d, mouth: 1.0), .none)              // EMA 0.5
-        XCTAssertEqual(feed(&d, mouth: 1.0).isContact, true)    // EMA 0.75 ≥ 0.6
+    /// A score between exit and enter holds a gesture but never starts one.
+    func testHoveringBelowEnterNeverStartsAGesture() {
+        var player = Player()
+        XCTAssertEqual(player.play(mouth: 0.45, for: 10), .none)
     }
 
-    func testRegionArbitrationPicksDominant() {
-        var d = GestureDetector(config: config(sustain: 1))
-        let r = feed(&d, mouth: 0.7, noseScore: 0.9)
-        XCTAssertEqual(r, .noseContact(confidence: 0.9))
+    func testSmoothingAbsorbsASingleFrameSpike() {
+        var player = Player(dwell: 0.05, smoothing: 0.2)
+        XCTAssertEqual(player.play(mouth: 1.0, for: 0.1), .none)
+        XCTAssertEqual(player.play(mouth: 0.0, for: 0.5), .none)
+        XCTAssertTrue(player.play(mouth: 1.0, for: 0.5).isContact)
     }
 
-    func testDecaysToNoneOnSignalLoss() {
-        var d = GestureDetector(config: config(enter: 0.6, exit: 0.35, sustain: 1, smoothing: 0.5))
-        // Drive up to active.
-        _ = feed(&d, mouth: 1.0)
-        let active = feed(&d, mouth: 1.0)
-        XCTAssertTrue(active.isContact)
-        // Signal lost: EMA decays 0.5·prev each frame until ≤ exit.
-        _ = feed(&d, mouth: 0.0)  // ~0.5
-        let r = feed(&d, mouth: 0.0)  // ~0.25 ≤ 0.35 → none (or already none)
-        XCTAssertEqual(r, .none)
+    func testReportsTheStrongerRegion() {
+        var player = Player()
+        XCTAssertEqual(player.play(mouth: 0.7, nose: 0.9, for: 1).region, .nose)
+        XCTAssertEqual(player.play(mouth: 0.9, nose: 0.6, for: 0.1).region, .mouth)
     }
 
-    func testZeroScoreNeverTriggers() {
-        var d = GestureDetector(config: config(sustain: 1))
-        for _ in 0..<10 { XCTAssertEqual(feed(&d, mouth: 0.0), .none) }
+    /// Moving between lips and nose is one continuous touch.
+    func testDwellCarriesAcrossRegions() {
+        var player = Player(dwell: 0.5)
+        player.play(mouth: 0.9, for: 0.3)
+        XCTAssertEqual(player.play(nose: 0.9, for: 0.3).region, .nose)
+    }
+
+    func testReleasesWhenTheHandLeaves() {
+        var player = Player(smoothing: DetectorConfig.default.smoothingTime)
+        XCTAssertTrue(player.play(mouth: 1.0, for: 2).isContact)
+        XCTAssertEqual(player.play(for: 0.7), .none)
     }
 
     func testResetClearsState() {
-        var d = GestureDetector(config: config(sustain: 1))
-        _ = feed(&d, mouth: 0.9)
-        XCTAssertTrue(d.active.isContact)
-        d.reset()
-        XCTAssertEqual(d.active, .none)
-        // After reset, a single high frame with sustain=1 re-triggers cleanly.
-        XCTAssertTrue(feed(&d, mouth: 0.9).isContact)
+        var player = Player(dwell: 0.5)
+        XCTAssertTrue(player.play(mouth: 0.9, for: 1).isContact)
+        player.detector.reset()
+        XCTAssertEqual(player.detector.active, .none)
+        XCTAssertEqual(player.play(mouth: 0.9, for: 0.4), .none)
     }
 
-    func testSwitchesRegionWhenNoseBecomesDominant() {
-        var d = GestureDetector(config: config(enter: 0.6, exit: 0.35, sustain: 1))
-        XCTAssertEqual(feed(&d, mouth: 0.9, noseScore: 0.0), .mouthContact(confidence: 0.9))
-        // Mouth drops below exit while nose rises and qualifies → switch.
-        XCTAssertEqual(feed(&d, mouth: 0.2, noseScore: 0.9), .noseContact(confidence: 0.9))
+    /// Capture stopped mid-gesture (the Mac slept, say): what happened before doesn't count.
+    func testALongGapStartsOver() {
+        var player = Player(dwell: 0.5)
+        XCTAssertTrue(player.play(mouth: 0.9, for: 1).isContact)
+        player.time += 60
+        XCTAssertEqual(player.play(mouth: 0.9, for: 0.1), .none)
+        XCTAssertEqual(player.play(mouth: 0.9, for: 0.4), .none)
+        XCTAssertTrue(player.play(mouth: 0.9, for: 0.2).isContact)
+    }
+
+    /// After a stall, one frame says little about the time since the last one.
+    func testOneFrameAfterAStallIsNotEnough() {
+        var player = Player(dwell: 0.3)
+        player.time += 0.9
+        XCTAssertEqual(player.play(mouth: 1.0, for: 0.1), .none)
+    }
+
+    func testClockGoingBackwardsIsHarmless() {
+        var player = Player(dwell: 0.5)
+        player.play(mouth: 0.9, for: 0.4)
+        player.time -= 10
+        XCTAssertEqual(player.play(mouth: 0.9, for: 0.1), .none)
+        XCTAssertTrue(player.play(mouth: 0.9, for: 0.3).isContact)
     }
 }

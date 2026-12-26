@@ -4,97 +4,77 @@ import Foundation
 /// into a stable ``DetectionResult``.
 ///
 /// Applies, in order:
-///  - **EMA smoothing** of each region score to kill single-frame Vision jitter.
-///  - **Sustain:** the smoothed score must stay above `enterThreshold` for
-///    `minSustainedFrames` before a gesture is declared.
-///  - **Hysteresis:** once active, the gesture persists until the smoothed score drops to
-///    `exitThreshold` (< `enterThreshold`), so the boundary doesn't flicker.
-///  - **Region arbitration:** when both regions qualify, the higher EMA wins.
+///  - **Smoothing** of each region's score, to absorb single-frame Vision jitter.
+///  - **Dwell:** time in contact adds up and time out of contact drains it again; a gesture is
+///    declared once it reaches `dwell`. A dropped frame therefore costs a moment rather than
+///    starting over, and a finger moving between lips and nose keeps counting.
+///  - **Hysteresis:** once active, the gesture persists until the smoothed scores have been at
+///    or below `exitThreshold` (< `enterThreshold`) for `releaseTime`, so neither hovering at the
+///    boundary nor losing the hand for a moment ends one touch and starts another.
 ///
-/// A `struct` with `mutating` methods → deterministic and snapshot-testable by replaying
-/// a fixture sequence of `FrameScore`s. No Vision/AVFoundation imports.
+/// Everything is measured in seconds, not frames, so the feel is the same at 12 fps and at the
+/// reduced rate used in Low Power Mode.
+///
+/// A `struct` with `mutating` methods → deterministic and testable by replaying a sequence of
+/// `FrameScore`s. No Vision/AVFoundation imports.
 struct GestureDetector {
-    /// Tunables (smoothing, thresholds, sustain). Hot-swappable from the camera-side queue.
+    /// Tunables (smoothing, thresholds, dwell). Hot-swappable from the detection queue.
     var config: DetectorConfig
 
-    private var mouthEMA = 0.0
-    private var noseEMA = 0.0
-    private var sustainedMouth = 0
-    private var sustainedNose = 0
-    /// The currently-latched gesture (for hysteresis). `.none` until we declare one.
+    /// A gap between frames longer than this means we stopped looking (capture paused, the Mac
+    /// slept), so nothing from before it counts.
+    static let maximumGap: TimeInterval = 1
+    /// The most time a single frame can stand for. After a stall we only know what one instant
+    /// looked like, which isn't enough to declare a gesture.
+    static let maximumStep: TimeInterval = 0.25
+
+    private var mouth = 0.0
+    private var nose = 0.0
+    /// Seconds of contact accumulated toward `dwell`.
+    private var contactTime: TimeInterval = 0
+    private var lastTime: TimeInterval?
+    /// When the active gesture's score was last above `exitThreshold`.
+    private var lastHeld: TimeInterval = 0
+    /// The current verdict. `.none` until we declare a gesture.
     private(set) var active: DetectionResult = .none
 
     init(config: DetectorConfig = .default) {
         self.config = config
     }
 
-    /// Feed one frame's score; returns the current verdict after smoothing/hysteresis.
-    mutating func ingest(_ s: FrameScore) -> DetectionResult {
-        let alpha = config.smoothing
-        mouthEMA = alpha * s.mouthScore + (1 - alpha) * mouthEMA
-        noseEMA = alpha * s.noseScore + (1 - alpha) * noseEMA
+    /// Feed one frame's score, taken at `time` (any monotonic clock, in seconds); returns the
+    /// current verdict after smoothing, dwell and hysteresis.
+    mutating func ingest(_ score: FrameScore, at time: TimeInterval) -> DetectionResult {
+        if let lastTime, time - lastTime > Self.maximumGap { reset() }
+        // The first frame after a reset has no "since last frame", so it only starts the clock.
+        let elapsed = min(max(0, time - (lastTime ?? time)), Self.maximumStep)
+        lastTime = time
 
-        // Track sustain counters independently per region.
-        sustainedMouth = mouthEMA >= config.enterThreshold ? sustainedMouth + 1 : 0
-        sustainedNose = noseEMA >= config.enterThreshold ? sustainedNose + 1 : 0
+        let alpha = 1 - exp(-elapsed / config.smoothingTime)
+        mouth += alpha * (score.mouthScore - mouth)
+        nose += alpha * (score.noseScore - nose)
+        let strongest = max(mouth, nose)
 
-        let mouthQualifies = sustainedMouth >= config.minSustainedFrames
-        let noseQualifies = sustainedNose >= config.minSustainedFrames
-
-        switch active {
-        case .none:
-            // Not latched: declare a gesture once a region has sustained above enter.
-            if mouthQualifies || noseQualifies {
-                active = arbitrate(mouthQualifies: mouthQualifies, noseQualifies: noseQualifies)
+        if active.isContact {
+            guard strongest > config.exitThreshold else {
+                if time - lastHeld >= config.releaseTime {
+                    contactTime = 0
+                    active = .none
+                }
+                return active
             }
-
-        case .mouthContact:
-            // Latched on mouth: leave only when mouth EMA falls to exit. If nose has
-            // since become dominant *and* qualifies, switch regions.
-            if mouthEMA <= config.exitThreshold {
-                active = noseQualifies
-                    ? .noseContact(confidence: noseEMA)
-                    : .none
-            } else if noseQualifies && noseEMA > mouthEMA {
-                active = .noseContact(confidence: noseEMA)
-            } else {
-                active = .mouthContact(confidence: mouthEMA)
-            }
-
-        case .noseContact:
-            if noseEMA <= config.exitThreshold {
-                active = mouthQualifies
-                    ? .mouthContact(confidence: mouthEMA)
-                    : .none
-            } else if mouthQualifies && mouthEMA > noseEMA {
-                active = .mouthContact(confidence: mouthEMA)
-            } else {
-                active = .noseContact(confidence: noseEMA)
-            }
+        } else {
+            let inContact = strongest >= config.enterThreshold
+            contactTime = max(0, contactTime + (inContact ? elapsed : -elapsed))
+            guard inContact, contactTime >= config.dwell else { return active }
         }
-
+        lastHeld = time
+        active = mouth >= nose ? .mouthContact(confidence: mouth) : .noseContact(confidence: nose)
         return active
     }
 
-    /// Reset all temporal state (e.g. when capture stops or the face is lost for a while).
+    /// Forget everything (e.g. when watching stops).
     mutating func reset() {
-        mouthEMA = 0
-        noseEMA = 0
-        sustainedMouth = 0
-        sustainedNose = 0
-        active = .none
-    }
-
-    // MARK: - Helpers
-
-    private func arbitrate(mouthQualifies: Bool, noseQualifies: Bool) -> DetectionResult {
-        if mouthQualifies && noseQualifies {
-            return mouthEMA >= noseEMA
-                ? .mouthContact(confidence: mouthEMA)
-                : .noseContact(confidence: noseEMA)
-        }
-        if mouthQualifies { return .mouthContact(confidence: mouthEMA) }
-        if noseQualifies { return .noseContact(confidence: noseEMA) }
-        return .none
+        self = GestureDetector(config: config)
     }
 }

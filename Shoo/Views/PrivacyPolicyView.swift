@@ -73,8 +73,8 @@ struct PrivacyPolicyView: View {
         ]),
         Section(heading: "What Shoo stores on your Mac", paragraphs: [
             "Shoo keeps a few things in its own preferences, inside the app's sandbox: your settings; "
-                + "a count of reminders per day, kept for 90 days, for the \"reminders today\" count; "
-                + "and the identifier of the camera it last used, so it picks the same camera next time."
+                + "a count of reminders per day, kept for 90 days, for the counts in the menu; "
+                + "and the identifier of the camera it uses, so it picks the same camera next time."
         ]),
         Section(heading: "What Shoo does NOT do", paragraphs: [
             "It does not record video or audio, and it does not save any image.",

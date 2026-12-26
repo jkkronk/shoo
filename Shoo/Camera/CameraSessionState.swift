@@ -23,9 +23,15 @@ enum CameraSessionState: Equatable {
     /// An unrecoverable runtime error; human-readable message.
     case failed(String)
 
-    /// Why capture was auto-paused. Used as the reference-counting key in
-    /// ``PowerCoordinator`` so overlapping causes don't prematurely resume.
+    /// Why capture was auto-paused. Used as the reference-counting key so overlapping causes
+    /// don't prematurely resume. ``PowerCoordinator`` owns the system causes; ``AppState`` owns
+    /// `.snoozed` and `.outsideSchedule`. Declared most- to least-relevant to the user (see
+    /// ``PauseReasonSet/primaryReason``).
     enum PauseReason: Equatable, CaseIterable {
+        /// The user snoozed Shoo from the menu or a reminder.
+        case snoozed
+        /// The active-hours schedule says not to watch right now.
+        case outsideSchedule
         case screenLocked
         case displayAsleep
         case systemAsleep
@@ -44,15 +50,22 @@ struct PauseReasonSet: Equatable {
 
     var isPaused: Bool { !reasons.isEmpty }
 
-    /// A representative active reason, for surfacing in `.pausedAuto`.
-    var primaryReason: CameraSessionState.PauseReason? { reasons.first }
-
-    mutating func insert(_ reason: CameraSessionState.PauseReason) {
-        reasons.insert(reason)
+    /// The reason to surface in `.pausedAuto`: the first active one in declaration order, so
+    /// it's stable however many causes overlap.
+    var primaryReason: CameraSessionState.PauseReason? {
+        CameraSessionState.PauseReason.allCases.first(where: reasons.contains)
     }
 
-    mutating func remove(_ reason: CameraSessionState.PauseReason) {
-        reasons.remove(reason)
+    /// Returns whether this was news, i.e. the reason wasn't active yet.
+    @discardableResult
+    mutating func insert(_ reason: CameraSessionState.PauseReason) -> Bool {
+        reasons.insert(reason).inserted
+    }
+
+    /// Returns whether this was news, i.e. the reason was active until now.
+    @discardableResult
+    mutating func remove(_ reason: CameraSessionState.PauseReason) -> Bool {
+        reasons.remove(reason) != nil
     }
 
     mutating func clear() {
@@ -64,6 +77,8 @@ extension CameraSessionState.PauseReason {
     /// Short, user-facing description of the pause cause.
     var description: String {
         switch self {
+        case .snoozed: return "snoozed"
+        case .outsideSchedule: return "outside active hours"
         case .screenLocked: return "screen locked"
         case .displayAsleep: return "display asleep"
         case .systemAsleep: return "system asleep"

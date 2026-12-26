@@ -1,53 +1,47 @@
 import CoreGraphics
 import Foundation
 
-/// Pure geometry: turns `FaceLandmarks` into the three target regions the analyzer
-/// scores against — `mouthBox`, `noseBox`, and the `chinBand` exclusion zone — all in
-/// image-normalized space (origin bottom-left, y up).
+/// Pure geometry: turns `FaceLandmarks` into the two points the analyzer measures fingertips
+/// against, and measures distance **in face units** (1.0 = the width of the face box).
+///
+/// Working in face units makes detection independent of how far you sit from the camera and of
+/// the frame's aspect ratio. Vision's face box is square in pixels, so dividing x by the box's
+/// normalized width and y by its normalized height gives the same scale on both axes.
 ///
 /// No Vision/AVFoundation imports; fully unit-tested with hand-authored landmark fixtures.
 struct FaceGeometry: Equatable {
-    /// Mouth target (bounding box of `outerLips`, inflated by `regionPad`).
-    let mouthBox: CGRect
-    /// Nose target (bounding box of `nose`, inflated by `regionPad`).
-    let noseBox: CGRect
-    /// Lower-jaw band: from the face box bottom up to the lowest median-line point.
-    /// A fingertip here but *outside* the mouth box is treated as resting, not biting.
-    let chinBand: CGRect
+    /// Center of the lips.
+    let mouth: CGPoint
+    /// Center of the lower nose (nostrils and tip), not the bridge: a finger up at the bridge
+    /// is adjusting glasses or rubbing an eye.
+    let nose: CGPoint
+    /// Size of the face box: one face unit along each axis.
+    let faceSize: CGSize
 
-    /// Build regions from landmarks. When a landmark region is empty/low-confidence we
-    /// synthesize the box from face-box fractions so detection degrades gracefully
-    /// instead of blanking out.
-    init(landmarks: FaceLandmarks, regionPad: CGFloat) {
+    /// How far up the nose's landmarks the nose target sits (0 = base, 1 = top).
+    private static let noseTargetHeight: CGFloat = 0.35
+
+    /// Where the targets sit in the face box when Vision reports a face without landmarks
+    /// (typical positions, measured on real Vision output).
+    private static let fallbackMouth = CGPoint(x: 0.5, y: 0.28)
+    private static let fallbackNose = CGPoint(x: 0.5, y: 0.51)
+
+    init(landmarks: FaceLandmarks) {
         let box = landmarks.boundingBox
+        faceSize = CGSize(width: max(box.width, 0.0001), height: max(box.height, 0.0001))
+        mouth = FaceGeometry.boundingBox(of: landmarks.outerLips)
+            .map { CGPoint(x: $0.midX, y: $0.midY) }
+            ?? FaceGeometry.imageNormalized(FaceGeometry.fallbackMouth, in: box)
+        nose = FaceGeometry.boundingBox(of: landmarks.nose)
+            .map { CGPoint(x: $0.midX, y: $0.minY + $0.height * FaceGeometry.noseTargetHeight) }
+            ?? FaceGeometry.imageNormalized(FaceGeometry.fallbackNose, in: box)
+    }
 
-        // Mouth ≈ lower-center third of the face when landmarks are missing.
-        let mouthFallback = CGRect(
-            x: box.minX + box.width * 0.30,
-            y: box.minY + box.height * 0.12,
-            width: box.width * 0.40,
-            height: box.height * 0.22)
-        let rawMouth = FaceGeometry.boundingBox(of: landmarks.outerLips) ?? mouthFallback
-
-        // Nose ≈ vertical center of the face when landmarks are missing.
-        let noseFallback = CGRect(
-            x: box.minX + box.width * 0.38,
-            y: box.minY + box.height * 0.40,
-            width: box.width * 0.24,
-            height: box.height * 0.22)
-        let rawNose = FaceGeometry.boundingBox(of: landmarks.nose) ?? noseFallback
-
-        self.mouthBox = rawMouth.insetBy(dx: -regionPad, dy: -regionPad)
-        self.noseBox = rawNose.insetBy(dx: -regionPad, dy: -regionPad)
-
-        // Chin band: bottom of the face box up to the lowest median-line point (the
-        // lower jaw). Fall back to the bottom 18% of the face box.
-        let medianLow = landmarks.medianLine.map(\.y).min()
-        let topY = medianLow ?? (box.minY + box.height * 0.18)
-        let clampedTop = max(box.minY, min(topY, box.maxY))
-        self.chinBand = CGRect(
-            x: box.minX, y: box.minY,
-            width: box.width, height: max(0, clampedTop - box.minY))
+    /// Distance between two image-normalized points, in face units.
+    func distance(from a: CGPoint, to b: CGPoint) -> CGFloat {
+        let dx = (a.x - b.x) / faceSize.width
+        let dy = (a.y - b.y) / faceSize.height
+        return (dx * dx + dy * dy).squareRoot()
     }
 
     /// Convert a face-box-normalized landmark point (0…1 within the box) to

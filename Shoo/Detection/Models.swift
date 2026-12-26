@@ -50,53 +50,30 @@ enum Region: String, Codable, Equatable {
 
 // MARK: - Hand & Face landmark inputs
 
-/// A single weighted, confidence-tagged hand landmark in image-normalized space.
+/// A confidence-tagged hand landmark in image-normalized space.
 struct HandPoint: Codable, Equatable {
     var location: CGPoint
     /// Vision confidence for this joint (0…1).
     var confidence: Float
-    /// Triggering weight: fingertips 1.0, secondary DIP joints 0.4, wrist 0.
-    var weight: Double
 }
 
-/// The fingertip-centric view of one detected hand.
+/// The fingertips of one detected hand.
 struct HandLandmarks: Codable, Equatable {
-    /// Weighted joints that participate in proximity scoring (fingertips + DIPs).
+    /// Up to five fingertips, including ones Vision is unsure of.
     var fingertips: [HandPoint]
-    /// Wrist location, used only for posture heuristics (palm/knuckle resting). Optional.
-    var wrist: CGPoint?
-
-    init(fingertips: [HandPoint], wrist: CGPoint? = nil) {
-        self.fingertips = fingertips
-        self.wrist = wrist
-    }
 }
 
 /// The face landmark regions we care about, in image-normalized space.
 ///
 /// Region point arrays may be empty if a particular constellation region was
-/// unavailable; `FaceGeometry` falls back to face-box fractions in that case.
+/// unavailable; `FaceGeometry` falls back to typical positions in that case.
 struct FaceLandmarks: Codable, Equatable {
     /// The face bounding box (image-normalized).
     var boundingBox: CGRect
     /// `outerLips` points (mouth target).
-    var outerLips: [CGPoint]
-    /// `nose` + `noseCrest` points (nose target).
-    var nose: [CGPoint]
-    /// `medianLine` points (used to derive the lower-jaw chin band).
-    var medianLine: [CGPoint]
-
-    init(
-        boundingBox: CGRect,
-        outerLips: [CGPoint] = [],
-        nose: [CGPoint] = [],
-        medianLine: [CGPoint] = []
-    ) {
-        self.boundingBox = boundingBox
-        self.outerLips = outerLips
-        self.nose = nose
-        self.medianLine = medianLine
-    }
+    var outerLips: [CGPoint] = []
+    /// `nose` points (nose target). Not `noseCrest`, which runs up between the eyes.
+    var nose: [CGPoint] = []
 }
 
 // MARK: - FrameObservation
@@ -106,6 +83,8 @@ struct FaceLandmarks: Codable, Equatable {
 /// Decision-free: it carries only what Vision saw. Codable so sessions can be recorded
 /// to JSON fixtures and replayed through the real `GestureDetector` in tests.
 struct FrameObservation: Codable, Equatable {
+    /// The face, when Vision found one. Also nil when no hand is in view: without a hand there
+    /// is nothing to measure, so the analyzer doesn't look for a face at all.
     var face: FaceLandmarks?
     var hands: [HandLandmarks]
 
@@ -114,7 +93,7 @@ struct FrameObservation: Codable, Equatable {
         self.hands = hands
     }
 
-    /// All weighted fingertips across every detected hand, flattened.
+    /// All fingertips across every detected hand, flattened.
     var allFingertips: [HandPoint] {
         hands.flatMap { $0.fingertips }
     }
@@ -143,11 +122,5 @@ struct FrameScore: Equatable {
         FrameScore(
             mouthScore: mouthEnabled ? mouthScore : 0,
             noseScore: noseEnabled ? noseScore : 0)
-    }
-
-    /// The region with the higher raw score (ties → mouth), or `.none` if both are 0.
-    var dominant: Region {
-        if mouthScore == 0 && noseScore == 0 { return .none }
-        return mouthScore >= noseScore ? .mouth : .nose
     }
 }

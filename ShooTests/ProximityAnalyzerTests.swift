@@ -5,176 +5,114 @@ import XCTest
 /// since it encodes the core "is a fingertip at the mouth/nose" decision independent of
 /// camera/Vision.
 final class ProximityAnalyzerTests: XCTestCase {
-    // A face occupying the center of normalized image space.
-    private let face = CGRect(x: 0.35, y: 0.35, width: 0.30, height: 0.30)
+    private let analyzer = ProximityAnalyzer(contactDistance: 0.18, minimumConfidence: 0.1)
+    private let geometry = FaceGeometry(landmarks: SyntheticFixture.face)
 
-    // MARK: - Horizontal-mirror invariance
+    private func score(_ tips: (CGFloat, CGFloat)..., confidence: Float = 0.9) -> FrameScore {
+        analyzer.frameScore(geometry: geometry, fingertips: tips.map {
+            HandPoint(location: SyntheticFixture.onFace($0.0, $0.1), confidence: confidence)
+        })
+    }
 
-    /// Front cameras deliver a mirrored image. Detection stays correct only because the
-    /// region scoring is symmetric about the face's vertical axis (mirroring applies equally
-    /// to face box and fingertips). This enforces that invariant so a future left/right-
-    /// asymmetric region can't silently break mirrored input. See `FaceGeometry`/`frameScore`.
-    func testRegionScoreIsHorizontalMirrorSymmetric() {
-        let analyzer = ProximityAnalyzer(reach: 0.09)
-        // Centered face (midX = 0.5) → mouth/nose fallback boxes are symmetric about x = 0.5.
-        let landmarks = FaceLandmarks(boundingBox: CGRect(x: 0.35, y: 0.35, width: 0.30, height: 0.30))
-        let geometry = FaceGeometry(landmarks: landmarks, regionPad: 0.02)
-        func score(atX x: CGFloat) -> FrameScore {
-            analyzer.frameScore(
-                geometry: geometry,
-                fingertips: [HandPoint(location: CGPoint(x: x, y: 0.5), confidence: 0.9, weight: 1.0)])
+    private func isContact(_ score: FrameScore) -> Bool {
+        max(score.mouthScore, score.noseScore) >= ProximityAnalyzer.contactScore
+    }
+
+    // MARK: - Falloff
+
+    func testScoreFallsFromTargetToTwiceTheContactDistance() {
+        XCTAssertEqual(analyzer.score(at: 0), 1, accuracy: 1e-9)
+        XCTAssertEqual(analyzer.score(at: 0.09), 0.75, accuracy: 1e-9)
+        XCTAssertEqual(analyzer.score(at: 0.18), ProximityAnalyzer.contactScore, accuracy: 1e-9)
+        XCTAssertEqual(analyzer.score(at: 0.36), 0, accuracy: 1e-9)
+        XCTAssertEqual(analyzer.score(at: 5), 0, accuracy: 1e-9)
+    }
+
+    func testZeroContactDistanceDoesNotProduceNaN() {
+        let strictest = ProximityAnalyzer(contactDistance: 0, minimumConfidence: 0)
+        XCTAssertEqual(strictest.score(at: 0), 1)
+        XCTAssertEqual(strictest.score(at: 0.1), 0)
+    }
+
+    // MARK: - Regions
+
+    func testFingertipOnTargetScoresThatRegion() {
+        let atMouth = analyzer.frameScore(geometry: geometry, fingertips: [
+            HandPoint(location: geometry.mouth, confidence: 0.9)])
+        XCTAssertEqual(atMouth.mouthScore, 1, accuracy: 1e-9)
+        XCTAssertLessThan(atMouth.noseScore, ProximityAnalyzer.contactScore)
+
+        let atNose = analyzer.frameScore(geometry: geometry, fingertips: [
+            HandPoint(location: geometry.nose, confidence: 0.9)])
+        XCTAssertEqual(atNose.noseScore, 1, accuracy: 1e-9)
+        XCTAssertLessThan(atNose.mouthScore, ProximityAnalyzer.contactScore)
+    }
+
+    func testFingertipOnTheLipsAnywhereIsContact() {
+        for x in stride(from: 0.36, through: 0.64, by: 0.04) {
+            XCTAssertTrue(isContact(score((CGFloat(x), 0.28))), "at x = \(x)")
         }
+    }
 
-        let right = score(atX: 0.62)
-        let left = score(atX: 0.38)  // 0.62 mirrored about x = 0.5
+    func testFingersElsewhereOnTheFaceAreNotContact() {
+        XCTAssertFalse(isContact(score((0.50, 0.02))), "chin")
+        XCTAssertFalse(isContact(score((0.20, 0.05), (0.35, -0.05), (0.50, -0.08))), "chin on a fist")
+        XCTAssertFalse(isContact(score((0.10, 0.35), (0.12, 0.50))), "cheek")
+        XCTAssertFalse(isContact(score((0.50, 0.74), (0.42, 0.76))), "bridge of the nose, glasses")
+        XCTAssertFalse(isContact(score((0.28, 0.72))), "eye")
+        XCTAssertFalse(isContact(score((0.50, 1.05))), "forehead")
+    }
 
+    func testNoFingertipsScoresZero() {
+        XCTAssertEqual(score(), .zero)
+    }
+
+    // MARK: - Fingertips
+
+    /// Only the nearest fingertip counts: several that are merely close must not add up.
+    func testFingertipsDoNotAddUp() {
+        let one = score((0.75, 0.28))
+        let many = score((0.75, 0.28), (0.76, 0.24), (0.77, 0.32), (0.78, 0.20), (0.79, 0.36))
+        XCTAssertGreaterThan(one.mouthScore, 0)
+        XCTAssertEqual(one.mouthScore, many.mouthScore, accuracy: 1e-9)
+    }
+
+    /// A finger at the mouth is half hidden, so Vision is unsure of it. That must not weaken the
+    /// score, only rule out fingertips Vision is guessing at.
+    func testConfidenceIsAGateNotAWeight() {
+        XCTAssertEqual(score((0.5, 0.3), confidence: 0.2), score((0.5, 0.3), confidence: 1.0))
+        XCTAssertEqual(score((0.5, 0.3), confidence: 0.05), .zero)
+    }
+
+    // MARK: - Invariance
+
+    /// Front cameras can deliver a mirrored image. Detection stays correct because scoring is
+    /// symmetric about the face's vertical axis; see ``ProximityAnalyzer/frameScore``.
+    func testScoreIsHorizontalMirrorSymmetric() {
+        let right = score((0.62, 0.40))
+        let left = score((0.38, 0.40))
+        XCTAssertGreaterThan(right.mouthScore, 0)
         XCTAssertEqual(right.mouthScore, left.mouthScore, accuracy: 1e-9)
         XCTAssertEqual(right.noseScore, left.noseScore, accuracy: 1e-9)
     }
 
-    // MARK: - Legacy box-overlap wrapper (kept green)
-
-    func testHandClearlyInsideFaceTriggers() {
-        let analyzer = ProximityAnalyzer()
-        let points = [CGPoint(x: 0.45, y: 0.45), CGPoint(x: 0.55, y: 0.50)]
-        XCTAssertTrue(analyzer.isHandInFace(face: face, handPoints: points, margin: 0.0, minPointsInside: 2))
-    }
-
-    func testHandFarFromFaceDoesNotTrigger() {
-        let analyzer = ProximityAnalyzer()
-        let points = [CGPoint(x: 0.05, y: 0.05), CGPoint(x: 0.95, y: 0.95)]
-        XCTAssertFalse(analyzer.isHandInFace(face: face, handPoints: points, margin: 0.0, minPointsInside: 2))
-    }
-
-    func testSinglePointInsideDoesNotTriggerWhenTwoRequired() {
-        let analyzer = ProximityAnalyzer()
-        let points = [CGPoint(x: 0.50, y: 0.50), CGPoint(x: 0.95, y: 0.95)]
-        XCTAssertFalse(analyzer.isHandInFace(face: face, handPoints: points, margin: 0.0, minPointsInside: 2))
-    }
-
-    func testMarginExpandsHitRegion() {
-        let pointJustOutside = [CGPoint(x: 0.66, y: 0.50), CGPoint(x: 0.67, y: 0.50)]
-        let analyzer = ProximityAnalyzer()
-        XCTAssertFalse(analyzer.isHandInFace(face: face, handPoints: pointJustOutside, margin: 0.0, minPointsInside: 2))
-        XCTAssertTrue(analyzer.isHandInFace(face: face, handPoints: pointJustOutside, margin: 0.3, minPointsInside: 2))
-    }
-
-    func testEmptyInputsDoNotTrigger() {
-        let analyzer = ProximityAnalyzer()
-        XCTAssertFalse(analyzer.isHandInFace(face: face, handPoints: []))
-        XCTAssertFalse(analyzer.isHandInFace(face: .null, handPoints: [CGPoint(x: 0.5, y: 0.5)]))
-    }
-
-    // MARK: - distanceToBox
-
-    func testSignedDistanceInsideIsZero() {
-        let box = CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4)
-        XCTAssertEqual(ProximityAnalyzer.distanceToBox(CGPoint(x: 0.4, y: 0.4), box), 0, accuracy: 1e-9)
-        // On the boundary is still 0.
-        XCTAssertEqual(ProximityAnalyzer.distanceToBox(CGPoint(x: 0.2, y: 0.4), box), 0, accuracy: 1e-9)
-    }
-
-    func testSignedDistanceOutsideIsMonotone() {
-        let box = CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4)
-        let near = ProximityAnalyzer.distanceToBox(CGPoint(x: 0.65, y: 0.4), box)   // 0.05 right
-        let far = ProximityAnalyzer.distanceToBox(CGPoint(x: 0.80, y: 0.4), box)    // 0.20 right
-        XCTAssertEqual(near, 0.05, accuracy: 1e-9)
-        XCTAssertEqual(far, 0.20, accuracy: 1e-9)
-        XCTAssertLessThan(near, far)
-    }
-
-    func testSignedDistanceCornerIsEuclidean() {
-        let box = CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4)  // maxX=maxY=0.6
-        let d = ProximityAnalyzer.distanceToBox(CGPoint(x: 0.9, y: 0.9), box)
-        XCTAssertEqual(d, (0.3 * 0.3 + 0.3 * 0.3).squareRoot(), accuracy: 1e-9)
-    }
-
-    // MARK: - Per-region soft score
-
-    func testScoreInsideIsFullForUnitWeightConfidence() {
-        let analyzer = ProximityAnalyzer(reach: 0.1)
-        let box = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
-        let tip = HandPoint(location: CGPoint(x: 0.5, y: 0.5), confidence: 1.0, weight: 1.0)
-        XCTAssertEqual(analyzer.score(region: box, fingertips: [tip]), 1.0, accuracy: 1e-9)
-    }
-
-    func testScoreFallsOffWithDistance() {
-        let analyzer = ProximityAnalyzer(reach: 0.1)
-        let box = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2)  // maxX = 0.6
-        // 0.05 outside → proximity 0.5.
-        let tip = HandPoint(location: CGPoint(x: 0.65, y: 0.5), confidence: 1.0, weight: 1.0)
-        XCTAssertEqual(analyzer.score(region: box, fingertips: [tip]), 0.5, accuracy: 1e-9)
-    }
-
-    func testScoreZeroBeyondReach() {
-        let analyzer = ProximityAnalyzer(reach: 0.1)
-        let box = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
-        let tip = HandPoint(location: CGPoint(x: 0.9, y: 0.5), confidence: 1.0, weight: 1.0)
-        XCTAssertEqual(analyzer.score(region: box, fingertips: [tip]), 0.0, accuracy: 1e-9)
-    }
-
-    func testScoreWeightsAndConfidenceScaleContribution() {
-        let analyzer = ProximityAnalyzer(reach: 0.1)
-        let box = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
-        let tip = HandPoint(location: CGPoint(x: 0.5, y: 0.5), confidence: 0.5, weight: 0.4)
-        XCTAssertEqual(analyzer.score(region: box, fingertips: [tip]), 0.2, accuracy: 1e-9)
-    }
-
-    // MARK: - frameScore + chin-rest penalty
-
-    /// A fingertip squarely in the mouth box yields a strong mouth score, weak nose.
-    func testFrameScoreMouthContact() {
-        let landmarks = FaceLandmarks(
-            boundingBox: face,
-            outerLips: [CGPoint(x: 0.45, y: 0.40), CGPoint(x: 0.55, y: 0.43)],
-            nose: [CGPoint(x: 0.47, y: 0.52), CGPoint(x: 0.53, y: 0.55)],
-            medianLine: [CGPoint(x: 0.50, y: 0.40), CGPoint(x: 0.50, y: 0.38)])
-        let geometry = FaceGeometry(landmarks: landmarks, regionPad: 0.02)
-        let analyzer = ProximityAnalyzer(reach: 0.09)
-        let center = CGPoint(x: geometry.mouthBox.midX, y: geometry.mouthBox.midY)
-        let tip = HandPoint(location: center, confidence: 1.0, weight: 1.0)
-
-        let score = analyzer.frameScore(geometry: geometry, fingertips: [tip])
-        XCTAssertGreaterThan(score.mouthScore, 0.8)
-        XCTAssertEqual(score.dominant, .mouth)
-    }
-
-    /// Knuckles resting in the chin band (below the mouth, no fingertip at the lips) are
-    /// suppressed by the chin-rest penalty — the key false-positive rejection.
-    func testChinRestPenaltySuppressesMouthScore() {
-        // Mouth box high in the face; chin band well below it.
-        let landmarks = FaceLandmarks(
-            boundingBox: CGRect(x: 0.35, y: 0.35, width: 0.30, height: 0.30),
-            outerLips: [CGPoint(x: 0.45, y: 0.55), CGPoint(x: 0.55, y: 0.57)],
-            nose: [CGPoint(x: 0.47, y: 0.62), CGPoint(x: 0.53, y: 0.64)],
-            medianLine: [CGPoint(x: 0.50, y: 0.48)])  // chin band: y in [0.35, 0.48]
-        let geometry = FaceGeometry(landmarks: landmarks, regionPad: 0.01)
-        let analyzer = ProximityAnalyzer(reach: 0.2, chinRestPenalty: 0.4)
-
-        // Fingertip in the chin band but clearly outside the mouth box.
-        let resting = HandPoint(location: CGPoint(x: 0.50, y: 0.40), confidence: 1.0, weight: 1.0)
-        let penalized = analyzer.frameScore(geometry: geometry, fingertips: [resting])
-
-        // Same fingertip without penalty (compute raw score) is higher.
-        let raw = analyzer.score(region: geometry.mouthBox, fingertips: [resting])
-        XCTAssertGreaterThan(raw, 0)
-        XCTAssertEqual(penalized.mouthScore, raw * 0.4, accuracy: 1e-9)
-    }
-
-    /// A real fingertip *inside* the mouth box is NOT penalized even if another point is
-    /// in the chin band.
-    func testChinRestPenaltyNotAppliedWhenFingertipInMouth() {
-        let landmarks = FaceLandmarks(
-            boundingBox: CGRect(x: 0.35, y: 0.35, width: 0.30, height: 0.30),
-            outerLips: [CGPoint(x: 0.45, y: 0.55), CGPoint(x: 0.55, y: 0.57)],
-            nose: [CGPoint(x: 0.47, y: 0.62), CGPoint(x: 0.53, y: 0.64)],
-            medianLine: [CGPoint(x: 0.50, y: 0.48)])
-        let geometry = FaceGeometry(landmarks: landmarks, regionPad: 0.02)
-        let analyzer = ProximityAnalyzer(reach: 0.2, chinRestPenalty: 0.4)
-        let inMouth = HandPoint(location: CGPoint(x: geometry.mouthBox.midX, y: geometry.mouthBox.midY),
-                                confidence: 1.0, weight: 1.0)
-        let raw = analyzer.score(region: geometry.mouthBox, fingertips: [inMouth])
-        let result = analyzer.frameScore(geometry: geometry, fingertips: [inMouth])
-        XCTAssertEqual(result.mouthScore, raw, accuracy: 1e-9)
+    /// The same pose must score the same whether the user leans in, sits back, or has a
+    /// widescreen camera.
+    func testScoreIsIndependentOfFaceSizeAndAspectRatio() {
+        let boxes = [
+            CGRect(x: 0.45, y: 0.50, width: 0.09, height: 0.12),  // far away, 4:3
+            CGRect(x: 0.10, y: 0.05, width: 0.60, height: 0.80),  // close up, 4:3
+            CGRect(x: 0.40, y: 0.30, width: 0.18, height: 0.32)   // 16:9
+        ]
+        let reference = score((0.62, 0.36))
+        XCTAssertGreaterThan(reference.mouthScore, 0)
+        for box in boxes {
+            let tip = FaceGeometry.imageNormalized(CGPoint(x: 0.62, y: 0.36), in: box)
+            let scaled = analyzer.frameScore(
+                geometry: FaceGeometry(landmarks: SyntheticFixture.face(in: box)),
+                fingertips: [HandPoint(location: tip, confidence: 0.9)])
+            XCTAssertEqual(scaled.mouthScore, reference.mouthScore, accuracy: 1e-6)
+            XCTAssertEqual(scaled.noseScore, reference.noseScore, accuracy: 1e-6)
+        }
     }
 }

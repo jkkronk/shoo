@@ -11,8 +11,6 @@ enum EscalationLevel: Equatable {
 enum AlertState: Equatable {
     /// Watching, nothing pending.
     case idle
-    /// Consecutive positive frames accumulating toward `requiredSustainedHits`.
-    case arming(hits: Int)
     /// An alert just fired; suppress new alerts until `until`.
     case cooldown(until: Date, level: EscalationLevel)
     /// User asked for quiet; positive frames ignored until `until`.
@@ -21,19 +19,15 @@ enum AlertState: Equatable {
     case paused
 }
 
-/// Turns the detector's per-frame ``DetectionResult`` into user-facing reminders.
+/// Turns the detector's ``DetectionResult``s into user-facing reminders.
 ///
-/// A clearly-specified state machine (see ``AlertState``) with sustained-frame hysteresis on
-/// both edges, a per-fire cooldown, snooze-for-N-minutes, pause, and gentle escalation. Pure
-/// timing logic (no AppKit) with an injectable clock so it is fully unit-testable; all
-/// side-effects go through an ``AlertPresenting`` and a ``CatchStatsStore``.
+/// A clearly-specified state machine (see ``AlertState``) with a per-fire cooldown,
+/// snooze-for-N-minutes, pause, and gentle escalation. It takes the detector's word for when a
+/// touch starts and ends: all debouncing happens in ``GestureDetector``. Pure timing logic (no
+/// AppKit) with an injectable clock so it is fully unit-testable; all side-effects go through an
+/// ``AlertPresenting`` and a ``CatchStatsStore``.
 @MainActor
 final class AlertManager {
-    /// Consecutive positive frames required before firing.
-    var requiredSustainedHits: Int = 3
-    /// Consecutive `false` frames required to fully clear `arming` — absorbs a one-frame
-    /// detection dropout mid-touch so the counter doesn't reset spuriously.
-    var releaseFrames: Int = 2
     /// Whether to escalate to `.persistent` when the behavior persists across cycles.
     var escalationEnabled: Bool = true
     /// How many ignored cooldown cycles (the user kept touching) before escalating.
@@ -50,8 +44,9 @@ final class AlertManager {
     private let stats: CatchStatsStore
     private let clock: () -> Date
 
-    /// Trailing-edge hysteresis: consecutive misses seen while arming.
-    private var missStreak = 0
+    /// Whether the touch behind the last reminder has ended since: then the reminder worked, and
+    /// the next touch is a new one rather than the same one going on.
+    private var touchEnded = false
     /// Consecutive cooldown cycles the user kept touching through; drives escalation.
     private var ignoredCycles = 0
 
@@ -80,8 +75,8 @@ final class AlertManager {
         case .snoozed:
             return  // expireTimedStates handles the transition back to .idle
 
-        case .idle, .arming:
-            handleArming(result.isContact, now: now, cooldown: cooldown)
+        case .idle:
+            if result.isContact { fireAlert(level: .first, now: now, cooldown: cooldown) }
 
         case .cooldown(let until, let level):
             handleCooldown(result.isContact, now: now, until: until, level: level, cooldown: cooldown)
@@ -96,7 +91,7 @@ final class AlertManager {
         expireTimedStates(now: t)
         if case .cooldown(let until, _) = state, t >= until {
             state = .idle
-            resetArming()
+            ignoredCycles = 0
         }
     }
 
@@ -106,7 +101,6 @@ final class AlertManager {
     func snooze(minutes: Int) {
         let until = clock().addingTimeInterval(TimeInterval(minutes) * 60)
         state = .snoozed(until: until)
-        resetArming()
         ignoredCycles = 0
         presenter.dismiss()
         AppLogger.alerting.info("Snoozed for \(minutes) min")
@@ -120,7 +114,6 @@ final class AlertManager {
     /// Turn reminders off (distinct from stopping the camera) until ``resume()``.
     func pause() {
         state = .paused
-        resetArming()
         ignoredCycles = 0
         presenter.dismiss()
         AppLogger.alerting.info("Reminders paused")
@@ -129,7 +122,6 @@ final class AlertManager {
     /// Re-enable reminders after ``pause()`` / a snooze.
     func resume() {
         state = .idle
-        resetArming()
         AppLogger.alerting.info("Reminders resumed")
     }
 
@@ -154,27 +146,6 @@ final class AlertManager {
 
     // MARK: - Transitions
 
-    private func handleArming(_ contact: Bool, now: Date, cooldown: TimeInterval) {
-        guard contact else {
-            // Trailing-edge hysteresis: only reset after `releaseFrames` consecutive misses.
-            missStreak += 1
-            if missStreak >= releaseFrames {
-                resetArming()
-                state = .idle
-                ignoredCycles = 0  // a clean release resets escalation
-            }
-            return
-        }
-
-        missStreak = 0
-        let hits = currentHits + 1
-        if hits >= requiredSustainedHits {
-            fireAlert(level: .first, now: now, cooldown: cooldown)
-        } else {
-            state = .arming(hits: hits)
-        }
-    }
-
     private func handleCooldown(
         _ contact: Bool,
         now: Date,
@@ -182,26 +153,20 @@ final class AlertManager {
         level: EscalationLevel,
         cooldown: TimeInterval
     ) {
-        guard now >= until else {
-            // Still cooling down. Track whether the user is persisting through the cycle.
-            if contact { missStreak = 0 } else { missStreak += 1 }
+        if !contact {
+            touchEnded = true
+            ignoredCycles = 0  // a clean release resets escalation
+        }
+        guard now >= until else { return }  // still cooling down
+
+        if touchEnded {
+            state = .idle
+            if contact { fireAlert(level: .first, now: now, cooldown: cooldown) }
             return
         }
 
-        // Cooldown elapsed.
-        guard contact else {
-            // Behavior stopped — require a clean release before re-arming.
-            missStreak += 1
-            if missStreak >= releaseFrames {
-                resetArming()
-                state = .idle
-                ignoredCycles = 0
-            }
-            return
-        }
-
-        // Still touching after the cooldown → the first reminder was ignored. Re-fire,
-        // escalating if the behavior has persisted across enough cycles.
+        // The same touch is still going on → the reminder was ignored. Re-fire, escalating if
+        // it has persisted across enough cycles.
         ignoredCycles += 1
         let nextLevel: EscalationLevel = (escalationEnabled && ignoredCycles >= escalationThreshold)
             ? .persistent
@@ -215,7 +180,7 @@ final class AlertManager {
         presenter.present(level: level)
         stats.recordCatch(at: now)
         onFire?()
-        resetArming()
+        touchEnded = false
         state = .cooldown(until: now.addingTimeInterval(cooldown), level: level)
     }
 
@@ -226,18 +191,7 @@ final class AlertManager {
     private func expireTimedStates(now: Date) {
         if case .snoozed(let until) = state, now >= until {
             state = .idle
-            resetArming()
             ignoredCycles = 0  // a completed snooze clears escalation
         }
-    }
-
-    private var currentHits: Int {
-        if case .arming(let hits) = state { return hits }
-        return 0
-    }
-
-    private func resetArming() {
-        missStreak = 0
-        if case .arming = state { state = .arming(hits: 0) }
     }
 }

@@ -16,6 +16,7 @@ final class MockFrameSource: FrameSource {
     private(set) var pauseReasons: Set<CameraSessionState.PauseReason> = []
     private(set) var lastTargetFPS: Int?
     private(set) var isStarted = false
+    private(set) var selectedCameraID: String?
 
     func start() {
         startCount += 1
@@ -34,6 +35,10 @@ final class MockFrameSource: FrameSource {
 
     func resume(_ reason: CameraSessionState.PauseReason) {
         pauseReasons.remove(reason)
+    }
+
+    func selectCamera(id: String?) {
+        selectedCameraID = id
     }
 
     func setTargetFPS(_ fps: Int) {

@@ -59,10 +59,10 @@ struct ActiveSchedule: Equatable {
     /// Uses minutes-since-midnight comparisons (never absolute-time arithmetic) so DST
     /// transitions and overnight windows behave correctly. Cases:
     /// - Disabled → always active.
-    /// - Wrong weekday → inactive.
     /// - `start == end` → treated as "all day" (active the whole selected day).
-    /// - `start < end` → active inside `[start, end)`.
-    /// - `start > end` → overnight window: active in `[start, 1440) ∪ [0, end)`.
+    /// - `start < end` → active inside `[start, end)` on a selected day.
+    /// - `start > end` → overnight window: from `start` on a selected day until `end` the next
+    ///   morning, whether or not that next day is selected.
     func isActive(at date: Date, calendar: Calendar = .current) -> Bool {
         guard enabled else { return true }
 
@@ -75,16 +75,35 @@ struct ActiveSchedule: Equatable {
             return true  // fail-open: never block on a malformed calendar result
         }
 
-        guard weekdays.contains(calendarWeekday: weekday) else { return false }
-
+        let today = weekdays.contains(calendarWeekday: weekday)
         let now = hour * 60 + minute
         if startMinutes == endMinutes {
-            return true  // all-day window
+            return today  // all-day window
         } else if startMinutes < endMinutes {
-            return now >= startMinutes && now < endMinutes
+            return today && now >= startMinutes && now < endMinutes
+        } else if now >= startMinutes {
+            // Overnight, e.g. 22:00 → 06:00: the evening it starts…
+            return today
         } else {
-            // Overnight: e.g. 22:00 → 06:00.
-            return now >= startMinutes || now < endMinutes
+            // …and the morning after, which belongs to the day before.
+            let yesterday = weekday == 1 ? 7 : weekday - 1
+            return now < endMinutes && weekdays.contains(calendarWeekday: yesterday)
         }
+    }
+
+    /// The next time after `date` that ``isActive(at:calendar:)`` changes, or nil if it never
+    /// does (scheduling is off, no day is selected, or every day is active all day).
+    func nextChange(after date: Date, calendar: Calendar = .current) -> Date? {
+        let isActiveNow = isActive(at: date, calendar: calendar)
+        // It can only change at the window's edges, or at midnight for an all-day window. Each
+        // pattern repeats weekly, so a week ahead (plus today) covers everything.
+        for offset in 0...7 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: date) else { continue }
+            let change = Set([0, startMinutes, endMinutes]).sorted()
+                .compactMap { calendar.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: day) }
+                .first { $0 > date && isActive(at: $0, calendar: calendar) != isActiveNow }
+            if let change { return change }
+        }
+        return nil
     }
 }

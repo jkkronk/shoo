@@ -146,6 +146,9 @@ struct MenuBarView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        if appState.lastSevenDays.contains(where: { $0.reminders > 0 }) {
+            WeekChart(days: appState.lastSevenDays)
+        }
     }
 
     // MARK: - Derived display

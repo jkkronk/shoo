@@ -244,7 +244,7 @@ final class AppState: ObservableObject {
         snoozeTimer?.invalidate()
     }
 
-    // MARK: - Alert controls (consumed by plan 04's menu)
+    // MARK: - Alert controls
 
     /// Quiet reminders for `minutes` (overlay/sound/notification suppressed).
     func snoozeAlerts(minutes: Int) { alerts.snooze(minutes: minutes) }
@@ -265,7 +265,7 @@ final class AppState: ObservableObject {
     /// When the current snooze expires, if any.
     var snoozedUntil: Date? { alerts.snoozedUntil }
 
-    /// Request notification authorization for the banner mode (plan 04 Settings).
+    /// Request notification authorization for the banner mode (called from Settings).
     func requestNotificationAuthorization() async -> Bool {
         await presenter.requestNotificationAuthorization()
     }
@@ -325,7 +325,7 @@ final class AppState: ObservableObject {
         return false
     }
 
-    // MARK: - Plan 04: camera-status refresh & request
+    // MARK: - Camera-status refresh & request
 
     /// Re-read the (non-prompting) camera authorization status into `cameraStatus`.
     /// Call on menu/app activation so a change made in System Settings is reflected, fixing
@@ -347,7 +347,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Plan 04: watch-level snooze
+    // MARK: - Watch-level snooze
 
     /// Snooze *watching* for `minutes`: the camera goes off and reminders are quiet. Surfaced in
     /// the menu as a "snoozed" state with auto-resume.
@@ -413,7 +413,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Plan 04: scheduling
+    // MARK: - Scheduling
 
     /// Whether watching is permitted by the active-hours schedule right now. Outside active hours
     /// the camera is off (see ``syncCaptureGates()``) and the menu shows `.outsideSchedule`.
@@ -492,7 +492,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Plan 04: daily stats
+    // MARK: - Daily stats
 
     /// Refresh the reminder counts from the catch-stats store (called on each fire and on appear).
     func refreshTriggersToday() {
@@ -500,7 +500,7 @@ final class AppState: ObservableObject {
         lastSevenDays = stats.last7Days()
     }
 
-    // MARK: - Plan 04: launch-at-login sync
+    // MARK: - Launch-at-login sync
 
     /// Authoritatively re-read the login-item state from `SMAppService` and mirror it into
     /// settings, so a user toggling the item in System Settings is reflected in the UI.

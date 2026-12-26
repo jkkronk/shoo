@@ -6,7 +6,9 @@ Shoo is a macOS menu-bar app that watches through your webcam and tells you to *
 
 It all happens **on your Mac**, using Apple's Vision framework. No video, frames or data ever leave it.
 
-**[Mac App Store](https://apps.apple.com/app/id6822772523)** · [Website](https://jkkronk.github.io/shoo/) · [Privacy policy](https://jkkronk.github.io/shoo/privacy.html) · [Support](https://jkkronk.github.io/shoo/support.html)
+**[Mac App Store](https://apps.apple.com/app/id6822772523)** · [Website](https://jkkronk.github.io/shoo/) · [Privacy policy](https://jkkronk.github.io/shoo/privacy.html) · [Support](https://jkkronk.github.io/shoo/support.html) · [Contributing](CONTRIBUTING.md)
+
+[![CI](https://github.com/jkkronk/shoo/actions/workflows/ci.yml/badge.svg)](https://github.com/jkkronk/shoo/actions/workflows/ci.yml)
 
 ## What counts
 
@@ -32,7 +34,7 @@ Camera (AVCaptureSession)
 
 The menu-bar UI lets you enable/disable watching, tune sensitivity and cooldown, and launch at login.
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/PRIVACY.md`](docs/PRIVACY.md) for details.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details.
 
 ## Requirements
 
@@ -97,21 +99,19 @@ On first run, macOS will ask for **camera permission** — this is expected and 
 
 ```
 Shoo/            App, Camera, Detection, Alerting, Views, Models, Support
-ShooTests/       Unit tests for the pure detection logic
+ShooTests/       Unit tests
 project.yml      XcodeGen spec (source of truth for the Xcode project)
-scripts/         bootstrap / tooling
-docs/            Architecture & privacy notes
+Makefile         Shortcuts for the common tasks (`make help`)
+fastlane/        App Store release lanes
+scripts/         Setup, icon, packaging & release scripts
+docs/            Architecture & release guide
 art/             App icon master & README artwork
 site/            Static marketing site, privacy policy & support page (GitHub Pages)
 ```
 
-## Roadmap
+## Contributing
 
-- [x] Real hand-to-face detection (face landmarks + hand pose, mouth/nose regions)
-- [x] False-positive mitigation (chin-rest penalty, temporal hysteresis)
-- [x] App icon & menu-bar glyph
-
-Open issues and improvements are tracked in [`docs/AUDIT.md`](docs/AUDIT.md).
+Bug reports, ideas and pull requests are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the setup, and [open issues](https://github.com/jkkronk/shoo/issues) are a good place to start.
 
 ## Privacy
 
@@ -122,7 +122,7 @@ Open issues and improvements are tracked in [`docs/AUDIT.md`](docs/AUDIT.md).
 - **No guest book.** No account, no email, no analytics. Your settings and a daily count stay in the app's own folder.
 - **Do look closely.** The source is all here, with no third-party code in it.
 
-Shoo is camera-only and offline by design. It never records, stores, or transmits imagery. See the hosted [privacy policy](https://jkkronk.github.io/shoo/privacy.html) or [`docs/PRIVACY.md`](docs/PRIVACY.md).
+Shoo is camera-only and offline by design. It never records, stores, or transmits imagery. See the [privacy policy](https://jkkronk.github.io/shoo/privacy.html).
 
 ## License
 

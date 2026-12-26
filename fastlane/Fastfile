@@ -1,7 +1,7 @@
 # fastlane configuration for Shoo.
 # Local mirror of CI plus the App Store release path. The release lanes need Xcode 26
 # signed in to the developer account (team 8HW5ABG4L2) or an App Store Connect API key
-# in ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH. See docs/APP_STORE_READINESS.md.
+# in ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH. See docs/RELEASING.md.
 
 default_platform(:mac)
 

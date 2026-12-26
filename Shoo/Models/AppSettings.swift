@@ -17,7 +17,7 @@ final class AppSettings: ObservableObject {
         static let sensitivity = "sensitivity"
         static let cooldownSeconds = "cooldownSeconds"
         static let launchAtLogin = "launchAtLogin"
-        // Alert-mode keys (plan 03).
+        // Alert modes.
         static let overlayEnabled = "overlayEnabled"
         static let soundEnabled = "soundEnabled"
         static let soundName = "soundName"
@@ -27,7 +27,7 @@ final class AppSettings: ObservableObject {
         static let escalationEnabled = "escalationEnabled"
         static let displayDurationSeconds = "displayDurationSeconds"
         static let snapshotInReminderEnabled = "snapshotInReminderEnabled"
-        // Plan 04: start/onboarding/gestures/schedule.
+        // Start, onboarding, gestures and schedule.
         static let startWatchingOnLaunch = "startWatchingOnLaunch"
         static let watchedGestures = "watchedGestures"
         static let scheduleEnabled = "scheduleEnabled"
@@ -92,12 +92,12 @@ final class AppSettings: ObservableObject {
     }
 
     /// Whether the app registers as a login item. Mirrors `SMAppService` status; kept in sync
-    /// by ``AppState`` (see plan 04 §5).
+    /// by ``AppState/syncLaunchAtLogin()``.
     @Published var launchAtLogin: Bool {
         didSet { defaults.set(launchAtLogin, forKey: Keys.launchAtLogin) }
     }
 
-    // MARK: - Alert modes (plan 03)
+    // MARK: - Alert modes
 
     /// The core mode: the centered overlay reminder. On by default.
     @Published var overlayEnabled: Bool {
@@ -152,15 +152,15 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(snapshotInReminderEnabled, forKey: Keys.snapshotInReminderEnabled) }
     }
 
-    // MARK: - Start / onboarding / gestures (plan 04)
+    // MARK: - Start / onboarding / gestures
 
     /// Auto-start watching on launch (and after onboarding) when authorized. On by default;
-    /// behavior owned by plan 02.
+    /// see ``AppState/startWatchingOnLaunchIfNeeded()``.
     @Published var startWatchingOnLaunch: Bool {
         didSet { defaults.set(startWatchingOnLaunch, forKey: Keys.startWatchingOnLaunch) }
     }
 
-    /// Which gesture types to flag (semantics owned by plan 01). Stored as the option-set raw.
+    /// Which gesture types to flag. Stored as the option-set raw.
     @Published var watchedGestures: GestureMask {
         didSet { defaults.set(watchedGestures.rawValue, forKey: Keys.watchedGestures) }
     }
@@ -176,7 +176,7 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(hasOnboarded, forKey: Keys.hasOnboarded) }
     }
 
-    // MARK: - Active hours / scheduling (plan 04)
+    // MARK: - Active hours / scheduling
 
     /// Master switch for active-hours scheduling. Off by default.
     @Published var scheduleEnabled: Bool {

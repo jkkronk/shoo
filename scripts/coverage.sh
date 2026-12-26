@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # scripts/coverage.sh <result-bundle.xcresult>
 # Prints overall + per-target coverage and optionally gates on a floor.
-# See plans/06-testing-ci.md.
 set -euo pipefail
 
 BUNDLE="${1:-TestResults.xcresult}"

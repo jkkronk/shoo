@@ -1,6 +1,6 @@
 # Architecture
 
-Shoo is a small, single-process macOS menu-bar app. It captures webcam frames, runs two on-device Vision requests on each one, works out whether a fingertip is at the mouth or nose, and shows a short reminder if it stays there.
+Shoo is a small, single-process macOS menu-bar app. It captures webcam frames, runs on-device Vision requests, works out whether a fingertip is at the mouth or nose, and shows a short reminder if it stays there.
 
 ## Pipeline
 
@@ -11,27 +11,28 @@ Camera (AVCaptureSession)
 CameraController       drops extra frames, downscales the rest into an owned buffer
   │  CVPixelBuffer + orientation
   ▼
-HandFaceDetector       runs the steps below on its own serial queue
-  ├─ VisionFrameAnalyzer   face landmarks + hand pose → plain geometry
-  ├─ FaceGeometry          mouth box, nose box and chin band
-  ├─ ProximityAnalyzer     how close the fingertips are, for this frame
-  └─ GestureDetector       smoothing, sustain and hysteresis over time
+HandFaceDetector       runs the steps below on its own serial queue (5 fps while idle)
+  ├─ VisionFrameAnalyzer   hand pose first, then face landmarks → plain geometry
+  └─ DetectionPipeline     holds the last face briefly, then runs:
+       ├─ FaceGeometry       mouth and lower-nose targets
+       ├─ ProximityAnalyzer  nearest fingertip distance in face widths
+       └─ GestureDetector    smoothing, time-based dwell and hysteresis
   │  DetectionResult: none, mouthContact or noseContact
   ▼
-AlertManager           state machine: arming, cooldown, snooze, pause, escalation
+AlertManager           state machine: idle, cooldown, snooze, pause, escalation
   │  present(level:)
   ▼
 AlertPresenter         overlay, sound, notification and VoiceOver
 ```
 
-Everything from `FaceGeometry` to `GestureDetector`, plus `AlertManager`, is plain logic with no camera, Vision or AppKit code, so it can be tested without hardware.
+Everything inside `DetectionPipeline` (from `FaceGeometry` to `GestureDetector`), plus `AlertManager`, is plain logic with no camera, Vision or AppKit code, so it can be tested without hardware.
 
 ## Modules
 
 ### App
 
 - `ShooApp` is the entry point. It declares a `MenuBarExtra` and a `Settings` scene.
-- `AppState` owns the camera, detector and alerts, wires them together, and holds the on/off state the menu shows. The app uses one instance, `AppState.shared`; tests create their own.
+- `AppState` owns the camera, detector and alerts, wires them together, and holds the on/off state the menu shows (`AppState+WatchState.swift` derives `effectiveState` and the menu-bar icon). The app uses one instance, `AppState.shared`; tests create their own.
 - `ShooAppDelegate` handles launching:
   - **First run:** opens onboarding in an AppKit window. SwiftUI can't open one at that point, because no view exists yet to provide `openWindow`.
   - **Later launches:** resumes watching if "Start watching on launch" is on and camera access is already granted.
@@ -41,33 +42,34 @@ Shoo has no Dock icon (`LSUIElement`). While onboarding or Settings is open, it 
 
 ### Camera
 
-- `CameraController` owns the `AVCaptureSession`. The session runs only while watching is on, access is granted and nothing has paused it, so the green camera light is a true indicator.
+- `CameraController` owns the `AVCaptureSession`. The session runs only while watching is on, access is granted, it's within active hours, and nothing has paused or snoozed it, so the green camera light is a true indicator.
 - `PowerCoordinator` pauses capture when the screen locks, the display or Mac sleeps, or the Mac is critically hot. In Low Power Mode or under serious heat it halves the frame rate to 6.
-- `DeviceSelector` picks the last-used camera, then the system default, then the built-in one.
+- `DeviceSelector` picks the camera chosen in Settings, or falls back to the first one Shoo remembered, then the system default, then the built-in camera (skipping Desk View).
 - `FrameSource` is the protocol in front of the camera. Tests use a mock.
 
 ### Detection
 
-- `VisionFrameAnalyzer` runs `VNDetectFaceLandmarksRequest` and `VNDetectHumanHandPoseRequest` and returns plain geometry. It keeps the largest face and up to two hands.
-- `ProximityAnalyzer` scores each frame from 0 to 1 for the mouth and the nose. Fingers resting on the chin, outside the mouth box, count for less.
-- `GestureDetector` smooths those scores. A gesture starts after several frames above one threshold and ends below a lower one, so it doesn't flicker.
-- `DetectorConfig` turns the Sensitivity slider into the numbers used above.
-- `HandFaceDetector` keeps only the newest waiting frame, so a slow Mac never builds up a backlog.
+See [`docs/DETECTION.md`](DETECTION.md) for the scoring details, thresholds and measurements.
+
+- `VisionFrameAnalyzer` runs `VNDetectHumanHandPoseRequest` first (up to two hands) and only runs `VNDetectFaceLandmarksRequest` (largest face) when a hand is in view.
+- `DetectionPipeline` holds the last known face for 1.5 s (since a hand at the mouth can hide it), masks disabled gestures, and feeds the pure steps below.
+- `ProximityAnalyzer` scores each frame from 0 to 1 from the nearest fingertip's distance to the mouth and lower-nose targets, measured in face widths.
+- `GestureDetector` smooths those scores and requires contact to add up to the dwell time (in seconds, not frames) before declaring a gesture, with a lower exit threshold so it doesn't flicker.
+- `DetectorConfig` turns the Sensitivity slider and watched gestures into the contact distance, dwell time and region masks used above.
+- `HandFaceDetector` keeps only the newest waiting frame so a slow Mac never builds up a backlog, and throttles to 5 frames a second when no hand has been seen recently.
 
 ### Alerting
 
-- `AlertManager` decides when to remind. It waits for three positive results, then keeps quiet for the cooldown. If the hand is still there after that, it reminds again, and once two reminders have been ignored it holds the overlay a little longer.
+- `AlertManager` decides when to remind. It fires as soon as `GestureDetector` reports contact, then keeps quiet for the cooldown. If the hand is still there after that, it reminds again, and once two reminders have been ignored it holds the overlay a little longer.
 - `AlertPresenter` sends a reminder to each channel that is switched on.
 - `OverlayController` shows the reminder in borderless panels, on every display or only the one with the pointer. They float above full-screen apps, never take focus, respect Reduce Motion, and are left out of screen capture where macOS supports it.
-- `CatchStatsStore` keeps the number of reminders per day.
+- `CatchStatsStore` keeps the number of reminders per day (up to 90 days) for today's count and the seven-day chart in the menu.
 
 ### Models, Views and Support
 
 - `AppSettings` stores preferences in `UserDefaults`. It is versioned: when you add or rename a key, bump `currentSchemaVersion` and add a migration step.
-- `MenuBarView` follows `AppState.effectiveState`, which combines camera access, snooze, schedule and errors into one value.
-- `SettingsView` is a single page. `OnboardingView` has four steps: welcome, privacy, camera access and done. Only the camera step can trigger the system's camera prompt.
-- `ActiveSchedule` (active hours) is unfinished. It has no controls in Settings, and it only changes what the menu shows; it doesn't pause the camera or the reminders.
-- The watched-gesture mask does reach the detector, but has no controls in Settings either.
+- `MenuBarView` follows `AppState.effectiveState`, which combines camera access, snooze, active hours and errors into one value, and renders `WeekChart` for the last seven days.
+- `SettingsView` is a single page, including `WatchSection` (watched gestures and camera choice) and `ActiveHoursSection` (the `ActiveSchedule` days and hours). `OnboardingView` has four steps: welcome, privacy, camera access and done. Only the camera step can trigger the system's camera prompt.
 - `Support` holds logging, launch at login, links into System Settings, and version information.
 
 ## Threading
